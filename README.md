@@ -24,6 +24,9 @@ You play with bot teammates against bot squads.
 | Right click | Scope in and out |
 | Shift | Sprint |
 | Space | Leave the plane, jump, brake |
+| C | Crouch |
+| Z | Go prone |
+| V | Switch between first and third person |
 | E | Pick up a gun, get in or out of a vehicle |
 | F | Swap seats |
 | R | Reload |
