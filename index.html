@@ -511,7 +511,7 @@ function fire(c,d,err){if(c.swim)return false;c.prot=0;const g=c.guns[c.cur],w=G
   for(let p=0;p<(w.pel||1);p++){const e=err+(w.pel?p<5?w.core:w.spread:0),v=[d[0]+rr(-e,e),d[1]+rr(-e,e),d[2]+rr(-e,e)],l=Math.hypot(...v);v[0]/=l;v[1]/=l;v[2]/=l;let m=ray(o,v,260),who=null,head=false,wreck=null;for(const C of G.cars)if(C!==c.car&&!C.dead){const t=carRay(C,o,v,m);if(t>=0){m=t;wreck=C}}
     for(const k of G.men)if(k.team!==c.team&&k.hp>0&&!k.plane){const h=hitMan(k,o,v,m);if(h){m=h.t;who=k;head=h.head}}
     if(wreck&&!who&&!wreck.seats.some(k=>k&&k.team===c.team))hurtCar(wreck,w.dmg*(c.i?.45:1),c);
-    if(who){let k=w.dmg*(head?2:1)*(m>w.far?Math.max(.35,1-(m-w.far)/w.far*.6):1);if(c.i&&w.pel)k*=.7;if(c.i)k*=!who.i?SKILL[G.diff].dmg*(G.tdm?.78:1)/(1+.28*Math.max(0,G.heat-1)):(G.tdm?c.team?.3:.36:!c.team?.4:!who.team?.25:.05*(G.tour?G.tour.teams[c.team].skill:1))*(w.scope&&!G.tdm&&c.team&&who.team?3:1); // bots go easier on each other, and share the damage when a whole squad is on you
+    if(who){let k=w.dmg*(head?2:1)*(m>w.far?Math.max(.35,1-(m-w.far)/w.far*.6):1);if(c.i&&w.pel)k*=.7;if(c.i)k*=!who.i?SKILL[G.diff].dmg*(G.tdm?.78:1)/(1+.28*Math.max(0,G.heat-1)):(G.tdm?c.team?.3:.36:!c.team?.33:!who.team?.25:.05*(G.tour?G.tour.teams[c.team].skill:1))*(w.scope&&!G.tdm&&c.team&&who.team&&m>32?3:1); // bots go easier on each other, and share the damage when a whole squad is on you
       hurt(who,k,c,head);landed=true;if(head)hd=true}
     G.shots.push({o,v,m,t:w.scope?.4:.09,big:w.scope,hit:!!who});if(G.rec.sh.length<60000)G.rec.sh.push([G.t,c.i,o[0],o[1],o[2],v[0],v[1],v[2],m,w.scope?1:0,who?1:0,p]);
     if(c.team&&who!==G.men[0]){const q=G.men[0],x=q.x-o[0],y=q.y+1.4-o[1],z=q.z-o[2],k=x*v[0]+y*v[1]+z*v[2];if(k>4&&k<m+3&&Math.hypot(x-v[0]*k,y-v[1]*k,z-v[2]*k)<2.6)onMiss(w)}}
@@ -519,7 +519,18 @@ function fire(c,d,err){if(c.swim)return false;c.prot=0;const g=c.guns[c.cur],w=G
   if(landed)c.st.ht++;if(hd)c.st.hs++;onShot(c,w);return true}
 function reload(c){const g=c.guns[c.cur],w=GUNS[g.k];if(c.load>0||g.mag>=w.mag||(!c.i&&g.res<=0))return;c.load=w.load;c.heal=0;onLoad(c,w,g.k)}
 function swap(c,i){if(c.guns[i]&&i!==c.cur){c.cur=i;c.load=0;c.cool=.35}}
-function take(c,l){if(GUNS[l.k]&&bare(c)){c.guns=[gun(l.k)];c.cur=0;c.load=0;c.cool=.3}else if(GUNS[l.k]){const g=gun(l.k),same=c.guns.find(q=>q.k===l.k);if(same){same.res+=GUNS[l.k].mag*2}else if(c.guns.length<2){c.guns.push(g);c.cur=c.guns.length-1}else{const i=c.guns.findIndex(q=>q.k==='pistol'),j=i>=0?i:c.cur,old=c.guns[j];c.guns[j]=g;c.cur=j;if(old.k!=='pistol')G.loot.push({x:l.x,y:l.y,z:l.z,k:old.k,wait:1})}c.load=0}
+/* Which gun for which fight: how good each one is at 6, 14, 28, 50, 80 and 120+ metres. */
+const FIT={fists:[.05,0,0,0,0,0],pistol:[.42,.40,.32,.18,.08,.03],shotgun:[1,.52,.08,.02,0,0],smg:[.86,.88,.62,.32,.14,.05],rifle:[.66,.76,.88,.86,.70,.45],sniper:[.08,.15,.36,.72,.95,1]},FD=[6,14,28,50,80,120];
+function fit(k,d){const f=FIT[k];if(d<=6)return f[0];for(let i=1;i<6;i++)if(d<FD[i])return f[i-1]+(f[i]-f[i-1])*(d-FD[i-1])/(FD[i]-FD[i-1]);return f[5]}
+let oldG=()=>false; // tests only: lets some bots use the old habits
+// hands: hold the right gun for this distance; if it's dry up close, pull the other one instead of reloading
+function pickGun(c,d){if(!c.guns[1]||(c.swT||0)>G.t||c.heal>0)return;const v=i=>{const g=c.guns[i];return fit(g.k,d)*(g.mag>0?1:d<25?.3:.7)*(i===c.cur&&c.load>0&&d<25?.45:1)},o=1-c.cur;if(v(o)>v(c.cur)+.13){swap(c,o);c.swT=G.t+1.1}}
+// how well a set of guns covers close, middle and long fights for the way this bot plays
+const TASTE={rush:[1.5,1,.45],sneak:[1.3,1,.5],camp:[1.2,.9,.8],snipe:[.8,.8,1.7],plain:[1,1,.8]};
+const cover3=(c,L)=>{const w=TASTE[!c.team&&c.i===3&&!G.tdm?'snipe':c.role]||TASTE.plain,m=d=>Math.max(...L.map(k=>fit(k,d)));return m(8)*w[0]+m(32)*w[1]+m(95)*w[2]};
+// what picking this gun up would add, and which hand it should replace
+function gain(c,k){const L=c.guns.map(g=>g.k);if(L.includes(k))return[0,0];const now=cover3(c,L);if(GUNS[L[0]].melee)return[cover3(c,[k]),0];if(L.length<2)return[cover3(c,[...L,k])-now+.05,1];const a=cover3(c,[k,L[1]])-now,b=cover3(c,[L[0],k])-now;return a>b?[a,0]:[b,1]}
+function take(c,l){if(GUNS[l.k]&&bare(c)){c.guns=[gun(l.k)];c.cur=0;c.load=0;c.cool=.3}else if(GUNS[l.k]){const g=gun(l.k),same=c.guns.find(q=>q.k===l.k);if(same){same.res+=GUNS[l.k].mag*2}else if(c.guns.length<2){c.guns.push(g);c.cur=c.guns.length-1}else{const i=c.guns.findIndex(q=>q.k==='pistol'),j=c.i&&!oldG(c)?gain(c,l.k)[1]:i>=0?i:c.cur,old=c.guns[j];c.guns[j]=g;c.cur=j;if(old.k!=='pistol')G.loot.push({x:l.x,y:l.y,z:l.z,k:old.k,wait:1})}c.load=0}
   else if(l.k==='ammo')for(const g of c.guns)g.res+=GUNS[g.k].mag*2;else if(l.k==='med')c.kits++;else if(l.k==='nade')c.nades+=2;else if(l.k==='smoke')c.smokes+=2;else c.ar=100;
   G.loot.splice(G.loot.indexOf(l),1);if(!c.i)onPick(l)}
 function leave(c){const p=G.plane;c.plane=false;c.x=p.x-p.dx*9+rr(-2,2);c.z=p.z-p.dz*9+rr(-2,2);c.y=p.y-3;onJump(c)}
@@ -608,12 +619,14 @@ function plan(c,best,bd,w,lead,tail,urgent){const T=c.tac,kn=c.known,team=G.team
     free=best&&c.hot<=0&&!low0&&(best.i?best.foe!==c:Math.cos(Math.atan2(c.x-best.x,c.z-best.z)-best.yaw)<.5),weak=best&&(best.load>0||best.heal>0||best.hp<45),low=c.hp<48,R=c.role,rush=R==='rush',sly=R==='sneak'||R==='camp',W={};
   const dug=(who.dug||0)>5; // they're sitting in one spot: dig them out
   const alone=!G.teams[who.team].some(k=>k!==who&&k.hp>0&&!k.down&&Math.hypot(k.x-who.x,k.z-who.z)<22),crew=team.filter(k=>k!==c&&k.hp>0&&!k.down&&Math.hypot(k.x-kn.x,k.z-kn.z)<48).length,swarm=alone&&crew>0&&!low0; // caught out on their own: collapse on them
+  const them=new Set([who]);if(!oldG(c))for(const k of team)if(k.i&&k.hp>0)for(const e of[k.foe,k.known&&G.t-k.known.t<5&&k.known.who])if(e&&e.hp>0&&!e.down&&e.team===who.team&&Math.hypot(e.x-kn.x,e.z-kn.z)<30)them.add(e);const over=them.size-crew-1; // more of them than us?
   if(d>70&&!w.scope)return;
   if(dug&&c.nades>0&&d>11&&d<33&&age<5&&c.cool<.3&&!c.L&&(G.nadeT||0)<G.t&&Math.random()<.5){G.nadeT=G.t+2.5;lob(c,{x:kn.x,y:kn.y,z:kn.z});TACS.nade++}
 const inn=!tail||Math.hypot(kn.x-lead.x,kn.z-lead.z)<44;
   if(free&&!weak){c.tacT=G.t+.4;return}
   if(best){W.peek=d<6?0:(w.pel?.08:rush?.14:.26)+(low?.8:c.hp<70?.25:0)+(c.load>0?.4:0)+(c.hot>2.5?.25:0);W.flank=flat&&d>11&&d<56&&fl.length<2&&inn?(fix?.5:.05)+(sly?.2:0)+(w.pel?.2:0)-(c.hot>2.5?.25:0):0;W.push=(weak?.9:.22)+(low?0:Math.min(2,fix)*.2)+(rush?.25:0)+(w.pel?.35:0)-(low?.4:0);if(swarm){W.peek*=.5;W.push+=.35}if(dug){W.peek*=.4;W.flank*=2.2;W.push*=1.3}}
   else{const solo=G.tdm&&!team.some(k=>k!==c&&k.hp>0&&Math.hypot(k.x-kn.x,k.z-kn.z)<d+8);W.hold=age<3&&!kn.heard&&d<60?.25+(w.scope?.4:0)+(fl.length?.4:0):0;W.flank=flat&&d>9&&d<50&&fl.length<2&&inn?.4+(fix?.3:0):0;W.ambush=flat&&d<34&&d>5?(sly?.6:.26)+(low?.35:0):0;W.peek=(c.hot>1||low)&&d>6?.9:.12;W.push=low||solo?0:d<40&&inn?(rush?.42:.2)+(kn.heard?-.05:0):0;if(swarm&&inn&&d<60){W.push+=.45;W.hold*=.5;W.ambush*=.4}}
+  if(over>0){W.push=(W.push||0)*(over>1?.45:.75);if(W.peek)W.peek*=1.25;if(W.ambush)W.ambush*=1.5}else if(over<-1&&W.push)W.push*=1.35;
   for(let n=0;n<2;n++){let sum=0;for(const k in W)sum+=Math.max(0,W[k]);if(sum<=0)return;let q=Math.random()*sum,k;for(k in W)if((q-=Math.max(0,W[k]))<0)break;
     if(k==='push'){setTac(c,k,{who},rr(2.5,4));if(!best&&isFree(kn.x,kn.z))c.path=findPath(c,kn.x,kn.z,kn.y);return}
     if(k==='hold'){setTac(c,k,{who},rr(2,4.8));return}
@@ -685,13 +698,19 @@ function bot(c,dt){c.prone=false;
     if(best!==c.foe){c.foe=best;c.see=best?S.wait*(c.pre||0):0;c.side=Math.random()<.5?-1:1}c.dist=bd;
     // looting: grab what's underfoot; with no gun, run for the closest one nobody on the squad has called
     const me0=G.men[0],shy=l=>mate&&me0.hp>0&&Math.hypot(l.x-me0.x,l.z-me0.z)<(GUNS[l.k]?(bare(me0)?9:0):14);
-    for(const l of G.loot)if(Math.abs(l.x-c.x)<1.7&&Math.abs(l.z-c.z)<1.7&&Math.abs(l.y-c.y)<1.6&&!l.wait&&(l===c.lg||!shy(l))){if(GUNS[l.k]?(none||c.guns.length<2||(wantSnipe&&l.k==='sniper'))&&!c.guns.some(g=>g.k===l.k):l.k==='vest'?c.ar<=0:l.k==='med'?c.kits<2:l.k==='nade'?c.nades<2:l.k==='smoke'?c.smokes<3:false){take(c,l);if(l===c.lg)c.lg=c.path=null;break}}
-    if(c.lg&&(!G.loot.includes(c.lg)||!(bare(c)||poor||wantSnipe||!GUNS[c.lg.k])||(tail&&ld>(none?110:55))||(best&&!bare(c)))){c.lg=null;c.path=null}
+    for(const l of G.loot)if(Math.abs(l.x-c.x)<1.7&&Math.abs(l.z-c.z)<1.7&&Math.abs(l.y-c.y)<1.6&&!l.wait&&(l===c.lg||!shy(l))){if(GUNS[l.k]?(oldG(c)?none||c.guns.length<2||(wantSnipe&&l.k==='sniper'):none||gain(c,l.k)[0]>.1)&&!c.guns.some(g=>g.k===l.k):l.k==='vest'?c.ar<=0:l.k==='med'?c.kits<2:l.k==='nade'?c.nades<2:l.k==='smoke'?c.smokes<3:false){take(c,l);if(l===c.lg)c.lg=c.path=null;break}}
+    if(c.lg&&(!G.loot.includes(c.lg)||!(bare(c)||poor||wantSnipe||!GUNS[c.lg.k]||(!oldG(c)&&gain(c,c.lg.k)[0]>.1))||(tail&&ld>(none?110:55))||(best&&!bare(c)&&(oldG(c)||c.hot>0||!GUNS[c.lg.k]||(bd<28&&Math.hypot(c.lg.x-c.x,c.lg.z-c.z)>9)||bd<9)))){c.lg=null;c.path=null}
     if(!c.lg&&!urgent&&(bare(c)||(poor&&!best&&me0.hot<=0&&!me0.down)||(wantSnipe&&!best&&Math.random()<.2))){let b=null,q=bare(c)?150:70;for(const l of G.loot)if(GUNS[l.k]&&(bare(c)||(poor&&l.k!=='pistol')||l.k==='sniper')&&!(l.no>G.t)&&isFree(l.x,l.z)&&!shy(l)&&!team.some(k=>k!==c&&k.lg===l&&k.hp>0)){const d=Math.hypot(l.x-c.x,l.z-c.z)+Math.abs(l.y-c.y)*2.5+(l.k==='pistol'?12:0)-(wantSnipe&&l.k==='sniper'?25:0)+(outside(l)?80:0);if(d<q&&(!tail||Math.hypot(l.x-lead.x,l.z-lead.z)<(none?100:50))){q=d;b=l}}if(b){c.lg=b;c.path=null;c.camp=null}}
+    // a fight that isn't worth taking yet: they're far, they haven't hit us, and what we carry can't really reach them
+    const cold=!!best&&!oldG(c)&&bd>30&&c.hot<=0&&best.foe!==c&&!me0.down&&Math.max(...c.guns.map(g=>fit(g.k,bd)))<(G.t<150?.72:.5);
+    // shopping: no fight on, so go get the gun that fills the hole in what you carry
+    if(!c.lg&&!urgent&&!bare(c)&&(!best||cold)&&!c.save&&(!c.tac||cold)&&c.hot<=0&&(c.lost>1.5||cold)&&!oldG(c)&&!(c.camp&&c.camp.set&&c.guns.length>1)&&!(mate&&(me0.hot>0||me0.down))&&(c.shT||0)<G.t){c.shT=G.t+rr(1,2);const up={};let any=0;for(const k in GUNS)if(k!=='fists'){up[k]=gain(c,k)[0];any=Math.max(any,up[k])}
+      if(any>.15){let b=null,q=0;const R=boss&&!mate?(G.t<170?85:55):38;for(const l of G.loot){const g=up[l.k];if(!(g>.15)||l.no>G.t)continue;const d=Math.hypot(l.x-c.x,l.z-c.z)+Math.abs(l.y-c.y)*2.5;if(d>R||(!boss&&Math.hypot(l.x-lead.x,l.z-lead.z)>45))continue;const v=g*45-d;if(v+20<=q||!isFree(l.x,l.z)||outside(l)||Math.hypot(l.x-Z.nx,l.z-Z.nz)>Math.max(Z.nr,60)*1.25||shy(l)||team.some(k=>k!==c&&k.lg===l&&k.hp>0))continue;q=v+20;b=l}if(b){c.lg=b;c.path=null;c.camp=null;c.tac=null;c.tacT=G.t+4}}}
+    if(c.lg&&mate&&c.i&&me0.down&&!bare(c)){c.lg=null;c.path=null} // you're knocked: drop the shopping
     if(c.lg){c.goal=[c.lg.x,c.lg.z];if(!c.path&&!urgent)c.path=findPath(c,c.lg.x,c.lg.z,c.lg.y)}
     // knocked teammate: win the fight or lose the shooters first, then go. Nobody revives under fire.
     if(c.save&&(c.save.hp<=0||!c.save.down))c.save=null;
-    if(!urgent&&!best&&!bare(c)&&!c.lg&&!c.camp&&c.lost>4&&Math.random()<(mate?.3:.12)){let q=mate?20:14;for(const l of G.loot){if(l.wait||l.no>G.t||shy(l)||!isFree(l.x,l.z)||Math.abs(l.y-c.y)>1.5)continue;const need=l.k==='smoke'?c.smokes<2:l.k==='nade'?c.nades<1:l.k==='med'?c.kits<1:l.k==='vest'?c.ar<=0:false,d=Math.hypot(l.x-c.x,l.z-c.z);if(need&&d<q){q=d;c.lg=l;c.path=null}}}
+    if(!urgent&&!best&&!bare(c)&&!c.lg&&!c.camp&&c.lost>4&&Math.random()<(mate||!oldG(c)?.3:.12)){let q=mate?20:oldG(c)?14:26;for(const l of G.loot){if(l.wait||l.no>G.t||shy(l)||!isFree(l.x,l.z)||Math.abs(l.y-c.y)>1.5)continue;const need=l.k==='smoke'?c.smokes<2:l.k==='nade'?c.nades<1:l.k==='med'?c.kits<(oldG(c)?1:2):l.k==='vest'?c.ar<=0:false,d=Math.hypot(l.x-c.x,l.z-c.z);if(need&&d<q){q=d;c.lg=l;c.path=null}}}
     /* Is it worth it right now? Danger = enemies we know about who can see the knocked player.
        Out of their sight: go. In their sight: go if enough of us are covering, or time is running out. Never while being hit. */
     const threats=[];if(team.some(k=>k.down))for(const k of team)if(k.hp>0&&k.i&&!k.down&&k.foe&&k.foe.hp>0&&!k.foe.down&&k.lost<2.5&&!threats.includes(k.foe))threats.push(k.foe);
@@ -758,10 +777,10 @@ function bot(c,dt){c.prone=false;
     if(c.back){if(!c.path||!c.path.toYou){c.path=findPath(c,M.x,M.z,M.y);if(c.path)c.path.toYou=true}if(!c.path){gx=(M.x-c.x)/D;gz=(M.z-c.z)/D;feel=true}sp=1;c.sprint=true}
     else if(D>30){sp=0;feel=false;c.duck=true}else if(c.i&&!c.path&&c.goal&&Math.hypot(c.goal[0]-c.x,c.goal[1]-c.z)<2.5){sp=0;feel=false}}
   const lost=mate&&c.i&&M.hp>0&&!M.car&&!c.save&&!c.lg&&!urgent?Math.hypot(M.x-c.x,M.z-c.z):0;if(lost>45){c.tac=null;c.camp=null;c.tacT=G.t+1;if(!c.foe||c.dist>14){if(c.path&&!c.path.stairs&&!c.path.toYou)c.path=null;c.back=boss}}
-  const f=c.foe&&c.foe.hp>0&&!(none&&c.lg&&Math.hypot(c.foe.x-c.x,c.foe.z-c.z)>4.5)?c.foe:null,sv=c.save,sd=sv?Math.hypot(sv.x-c.x,sv.z-c.z):99;let evade=false;const A=c.tac&&!sv&&!urgent&&!c.camp?tactic(c,f,dt):null;
+  const f=c.foe&&c.foe.hp>0&&!((none||(c.lg&&GUNS[c.lg.k]&&c.hot<=0&&!oldG(c)))&&c.lg&&Math.hypot(c.foe.x-c.x,c.foe.z-c.z)>(none?4.5:9))?c.foe:null,sv=c.save,sd=sv?Math.hypot(sv.x-c.x,sv.z-c.z):99;let evade=false;const A=c.tac&&!sv&&!urgent&&!c.camp?tactic(c,f,dt):null;
   if(sv&&sd<1.7&&Math.abs(sv.y-c.y)<1.5){sv.by2=c;sp=0;feel=false;c.duck=true;c.path=null;turn(c,Math.atan2(sv.x-c.x,sv.z-c.z),dt*8);c.pitch=-.7;sv.help=.12} // reviving
   else if(f){const dx=f.x-c.x,dz=f.z-c.z,d=Math.hypot(dx,dz)||1,close=d<18,w0=GUNS[c.guns[0].k];
-    if(c.guns[1]&&c.cool<=0){if(c.cur===0&&close&&((w0.scope&&d<14)||(c.guns[0].mag<=0&&c.guns[1].mag>0)))swap(c,1);else if(c.cur===1&&d>20&&c.guns[0].mag>0)swap(c,0)}
+    if(!oldG(c)){if(c.cool<=0||c.guns[c.cur].mag<=0||d<14)pickGun(c,d)}else if(c.guns[1]&&c.cool<=0){if(c.cur===0&&close&&((w0.scope&&d<14)||(c.guns[0].mag<=0&&c.guns[1].mag>0)))swap(c,1);else if(c.cur===1&&d>20&&c.guns[0].mag>0)swap(c,0)}
     const w=GUNS[c.guns[c.cur].k],look=Math.cos(Math.atan2(-dx,-dz)-f.yaw),facing=look>.45;
     if(c.alert<=0&&c.see<14){if(c.camp&&c.camp.set&&d>14&&!(facing&&d<26)&&!w.scope)c.quiet=true;else if(c.role==='sneak'&&d>9&&d<60&&!facing)c.quiet=true}if(A)c.quiet=A.mum&&!(d<7);
     const da=turn(c,Math.atan2(dx,dz),dt*(close?15:8));c.pitch=Math.atan2(mid(f)-eye(c)[1],d);c.see+=dt;
@@ -781,10 +800,10 @@ function bot(c,dt){c.prone=false;
       if(c.quiet){const x=f.x-Math.sin(f.yaw)*5-c.x,z=f.z-Math.cos(f.yaw)*5-c.z,q=Math.hypot(x,z)||1;gx=x/q;gz=z/q;sp=.7}
       else{const want=w.melee?1.1:w.pel?2.5:w.scope?30:c.role==='rush'?4:c.role==='camp'?9:6,hard=weak||c.role!=='camp'||w.pel||close,push=d>want?(hard?1.1:.7):d<want*.5?-.5:.05,str=evade?(close?.8:.65):.4;
         gx=dx/d*push-dz/d*c.side*str;gz=dz/d*push+dx/d*c.side*str;const q=Math.hypot(gx,gz)||1;gx/=q;gz/=q;sp=1;c.sprint=hard&&d>want*1.4;if(!c.plain&&!c.sprint&&d>7&&d<45){if((c.csT=(c.csT||0)-dt)<-rr(.8,2.6))c.csT=rr(.25,.7);if(c.csT>0)c.duck=true}}} // drop low mid-spray now and then
-    if(!c.quiet&&!(f.down&&c.alert>0&&d>25)&&c.see>S.wait*(close?.4:1)+(w.scope&&d>42?.65:0)&&Math.abs(da)<(close?.4:.25)){c.burst=(c.burst??0)-dt;if(c.burst<(close?-.1:-rr(.15,.45)))c.burst=close?rr(1.1,2):rr(.6,1.3);
+    if(!c.quiet&&!(d>20&&!oldG(c)&&fit(c.guns[c.cur].k,d)<.11)&&!(f.down&&c.alert>0&&d>25)&&c.see>S.wait*(close?.4:1)+(w.scope&&d>42?.65:0)&&Math.abs(da)<(close?.4:.25)){c.burst=(c.burst??0)-dt;if(c.burst<(close?-.1:-rr(.15,.45)))c.burst=close?rr(1.1,2):rr(.6,1.3);
       if(c.burst>0&&c.cool<=0&&(!w.melee||d<2.3)){const e=eye(c),v=[dx,mid(f)-e[1],dz],L=Math.hypot(...v);if(fire(c,v.map(q=>q/L),(G.tdm&&f.i?.045:mate||(f.i&&!f.team)?.04:f.i?.07:S.err)*(w.scope?(f.i&&f.team&&!mate&&!G.tdm?.12:.35):1)*(1+f.spd*(w.scope&&!close?1:close?.35:.5)+(f.boost-1)*.9+(f.air?.25:0))/Math.min(1.6,.8+c.see*.2)))c.cool=Math.max(c.cool,w.scope?1.65:w.auto&&!w.pel?(close?.09:.12):close?.23:.36)}}
   }else if(A){c.path=null;gx=A.gx;gz=A.gz;sp=A.sp;feel=false;c.duck=A.duck;c.sprint=A.run&&sp>0;c.dodge=0;const X=A.aim[0]-c.x,Z=A.aim[2]-c.z,q=Math.hypot(X,Z)||1,see=!A.look||Math.sin(G.t*1.6+c.i)>.55,da=turn(c,see||!sp?Math.atan2(X,Z):Math.atan2(gx,gz),dt*9);c.pitch=see?clamp(Math.atan2(A.aim[1]-eye(c)[1],q),-.6,.6):0;
-    const g=c.guns[c.cur];if(A.hide&&c.hp<65&&c.kits>0&&c.heal<=0&&c.load<=0&&c.hot<2.6)c.heal=2.2;else if(c.heal<=0&&(A.hide||c.lost>1.5)&&g.mag<GUNS[g.k].mag*.6)reload(c);
+    if(!oldG(c)&&c.load<=0)pickGun(c,c.tac&&c.tac.k==='flank'?Math.min(18,Math.hypot(X,Z)):Math.hypot(X,Z));const g=c.guns[c.cur];if(A.hide&&c.hp<65&&c.kits>0&&c.heal<=0&&c.load<=0&&c.hot<2.6)c.heal=2.2;else if(c.heal<=0&&(A.hide||c.lost>1.5)&&g.mag<GUNS[g.k].mag*.6)reload(c);
     if(A.spray&&Math.abs(da)<.15&&c.cool<=0&&g.mag>4){c.burst=(c.burst??0)-dt*3;if(c.burst<-rr(.6,1.4))c.burst=rr(.4,.8);if(c.burst>0){const e=eye(c),v=[X,A.aim[1]-e[1],Z],L=Math.hypot(...v);if(fire(c,v.map(k=>k/L),.035))c.cool=Math.max(c.cool,.12)}}
   }else{c.pitch=0;
     if(c.camp&&c.camp.set){sp=0;feel=false;c.duck=true;if(lie(c,null,dt)){c.duck=false;c.prone=true}turn(c,c.camp.yaw+Math.sin(G.t*.7+c.i)*.6,dt*3);if((c.camp.t-=dt)<0){c.camp=null;c.hideCd=rr(8,20)}}
@@ -792,7 +811,7 @@ function bot(c,dt){c.prone=false;
     else if(!c.plain&&!c.sprint&&c.known&&G.t-c.known.t<4)turn(c,Math.atan2(c.known.x-c.x,c.known.z-c.z),dt*6); // heard something: look that way
     else turn(c,sp?Math.atan2(gx,gz)+(c.plain||c.sprint?0:Math.sin(G.t*1.1+c.i*2)*.45):(mate&&c.i?(G.hd??lead.yaw)+[0,0,1.2,-1.9][c.i]:lead.yaw+(c.i%4-2)*1.1)+Math.sin(G.t*.5+c.i)*.5,dt*(sp?6:3));
     if(c.hp<65&&c.kits>0&&c.heal<=0&&c.lost>1.2&&!urgent&&!sv&&c.load<=0)c.heal=2.2;
-    else if(c.heal<=0){if(c.cur&&c.guns[0].mag>0)swap(c,0);const g=c.guns[c.cur];if(g.mag<GUNS[g.k].mag*.6)reload(c)}}
+    else if(c.heal<=0){if(oldG(c)){if(c.cur&&c.guns[0].mag>0)swap(c,0)}else if(c.load<=0){const o=c.guns[1-c.cur];if(o&&c.lost>4&&o.mag<GUNS[o.k].mag*.6&&c.guns[c.cur].mag>=GUNS[c.guns[c.cur].k].mag*.6){swap(c,1-c.cur);c.swT=G.t+3}else pickGun(c,c.known&&G.t-c.known.t<10?Math.hypot(c.known.x-c.x,c.known.z-c.z):bAt(c.x,c.z)&&!(c.camp&&c.camp.set)?8:c.camp?70:40)}const g=c.guns[c.cur];if(g.mag<GUNS[g.k].mag*.6)reload(c)}}
   if(offRoof){const x=c.x-here.x,z=c.z-here.z,ax=here.hw-Math.abs(x)<here.hd-Math.abs(z);gx=ax?Math.sign(x)||1:0;gz=ax?0:Math.sign(z)||1;sp=1;feel=false;c.dodge=0;c.camp=c.path=null}
   // a jeep is coming right at us: jump out of the way
   const car=G.cars.find(C=>{if(Math.abs(C.v)<7||!C.seats[0]||C.seats[0].team===c.team||Math.abs(C.x-c.x)>32||Math.abs(C.z-c.z)>32)return false;const[a,b]=inCar(C,c.x,c.z),q=b*Math.sign(C.v);return Math.abs(a)<2.6&&q>0&&q<Math.abs(C.v)*1.15&&Math.abs(C.y-c.y)<2});
