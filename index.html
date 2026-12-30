@@ -411,7 +411,7 @@ const GUNS={
  pistol:{n:'Pistol',dmg:17,gap:.2,mag:15,spread:.012,far:45,load:1.2,len:.35,col:0x3c4548,kick:.012},
  smg:{n:'SMG',dmg:14,gap:.075,mag:32,spread:.02,far:45,load:1.6,len:.6,col:0x4b5a62,auto:1,kick:.006},
  rifle:{n:'Rifle',dmg:22,gap:.115,mag:30,spread:.011,far:120,load:1.9,len:.95,col:0x5a5138,auto:1,kick:.01},
- shotgun:{n:'Shotgun',dmg:12,gap:.8,mag:6,spread:.05,far:18,load:2.2,len:.9,col:0x7a4a2c,pel:8,kick:.04},
+ shotgun:{n:'Shotgun',dmg:9.5,gap:.28,mag:8,spread:.11,core:.04,far:7,load:1.3,len:.9,col:0x7a4a2c,auto:1,pel:14,kick:.022},
  sniper:{n:'Sniper',dmg:80,gap:1.3,mag:5,spread:.03,far:300,load:2.5,len:1.25,col:0x3f5a44,kick:.05,scope:1}};
 const NAMES='Biscuit,Rook,Pixel,Mango,Vex,Turbo,Noodle,Ghosty,Pickle,Comet,Bolt,Waffle,Jinx,Moss,Taco,Echo,Snacks,Rocket,Fizz,Koda,Dash,Beans,Orbit,Zippy'.split(',');
 const CROWD=100,PH=[[100,75,500,1.5],[50,60,290,2.5],[40,45,150,4],[30,32,72,6],[22,24,32,9],[16,18,13,11],[14,16,3,14]]; // wait, shrink time, radius, damage a second
@@ -506,11 +506,11 @@ function hitMan(c,o,d,max){if(c.prone&&!c.down)return hitFlat(c,o,d,max);const t
 function fire(c,d,err){if(c.swim)return false;c.prot=0;const g=c.guns[c.cur],w=GUNS[g.k];if(c.cool>0||c.load>0||c.heal>0||c.drop||c.down)return false;if(!w.melee)noise(c,g.k==='sniper'?150:g.k==='pistol'||g.k==='smg'?65:100);if(w.melee){c.cool=w.gap;c.punch=.22;let hit=null,bd=2.4;for(const k of G.men)if(k.team!==c.team&&k.hp>0&&!k.drop&&Math.abs(k.y-c.y)<1.6){const x=k.x-c.x,z=k.z-c.z,q=Math.hypot(x,z);if(q<bd&&(x*Math.sin(c.yaw)+z*Math.cos(c.yaw))/(q||1)>.55&&ray(eye(c),[x/q,0,z/q],q)>=q-.5){bd=q;hit=k}}
     if(hit)hurt(hit,w.dmg*(c.i?hit.i?.5:SKILL[G.diff].dmg:1),c,false);onPunch(c,!!hit);return true}
   if(g.mag<=0){reload(c);return false}
-  g.mag--;c.cool=w.gap;c.flash=.05;c.st.sh++;let landed=false,hd=false;const o=eye(c);
-  for(let p=0;p<(w.pel||1);p++){const e=err+(w.pel?w.spread:0),v=[d[0]+rr(-e,e),d[1]+rr(-e,e),d[2]+rr(-e,e)],l=Math.hypot(...v);v[0]/=l;v[1]/=l;v[2]/=l;let m=ray(o,v,260),who=null,head=false,wreck=null;for(const C of G.cars)if(C!==c.car&&!C.dead){const t=carRay(C,o,v,m);if(t>=0){m=t;wreck=C}}
+  g.mag--;c.cool=c.i&&w.pel?.55:w.gap;c.flash=.05;c.st.sh++;let landed=false,hd=false;const o=eye(c);
+  for(let p=0;p<(w.pel||1);p++){const e=err+(w.pel?p<5?w.core:w.spread:0),v=[d[0]+rr(-e,e),d[1]+rr(-e,e),d[2]+rr(-e,e)],l=Math.hypot(...v);v[0]/=l;v[1]/=l;v[2]/=l;let m=ray(o,v,260),who=null,head=false,wreck=null;for(const C of G.cars)if(C!==c.car&&!C.dead){const t=carRay(C,o,v,m);if(t>=0){m=t;wreck=C}}
     for(const k of G.men)if(k.team!==c.team&&k.hp>0&&!k.plane){const h=hitMan(k,o,v,m);if(h){m=h.t;who=k;head=h.head}}
     if(wreck&&!who&&!wreck.seats.some(k=>k&&k.team===c.team))hurtCar(wreck,w.dmg*(c.i?.45:1),c);
-    if(who){let k=w.dmg*(head?2:1)*(m>w.far?Math.max(.35,1-(m-w.far)/w.far*.6):1);if(c.i)k*=!who.i?SKILL[G.diff].dmg*(G.tdm?.78:1)/(1+.28*Math.max(0,G.heat-1)):(G.tdm?.3:!c.team||!who.team?.25:.05*(G.tour?G.tour.teams[c.team].skill:1))*(w.scope&&!G.tdm&&c.team&&who.team?3:1); // bots go easier on each other, and share the damage when a whole squad is on you
+    if(who){let k=w.dmg*(head?2:1)*(m>w.far?Math.max(.35,1-(m-w.far)/w.far*.6):1);if(c.i&&w.pel)k*=.7;if(c.i)k*=!who.i?SKILL[G.diff].dmg*(G.tdm?.78:1)/(1+.28*Math.max(0,G.heat-1)):(G.tdm?.3:!c.team||!who.team?.25:.05*(G.tour?G.tour.teams[c.team].skill:1))*(w.scope&&!G.tdm&&c.team&&who.team?3:1); // bots go easier on each other, and share the damage when a whole squad is on you
       hurt(who,k,c,head);landed=true;if(head)hd=true}
     G.shots.push({o,v,m,t:w.scope?.4:.09,big:w.scope,hit:!!who});if(G.rec.sh.length<60000)G.rec.sh.push([G.t,c.i,o[0],o[1],o[2],v[0],v[1],v[2],m,w.scope?1:0,who?1:0,p]);
     if(c.team&&who!==G.men[0]){const q=G.men[0],x=q.x-o[0],y=q.y+1.4-o[1],z=q.z-o[2],k=x*v[0]+y*v[1]+z*v[2];if(k>4&&k<m+3&&Math.hypot(x-v[0]*k,y-v[1]*k,z-v[2]*k)<2.6)onMiss(w)}}
@@ -770,7 +770,7 @@ function bot(c,dt){c.prone=false;
       else{const want=w.melee?1.1:w.pel?2.5:w.scope?30:c.role==='rush'?4:c.role==='camp'?9:6,hard=weak||c.role!=='camp'||w.pel||close,push=d>want?(hard?1.1:.7):d<want*.5?-.5:.05,str=evade?(close?.8:.65):.4;
         gx=dx/d*push-dz/d*c.side*str;gz=dz/d*push+dx/d*c.side*str;const q=Math.hypot(gx,gz)||1;gx/=q;gz/=q;sp=1;c.sprint=hard&&d>want*1.4;if(!c.plain&&!c.sprint&&d>7&&d<45){if((c.csT=(c.csT||0)-dt)<-rr(.8,2.6))c.csT=rr(.25,.7);if(c.csT>0)c.duck=true}}} // drop low mid-spray now and then
     if(!c.quiet&&!(f.down&&c.alert>0&&d>25)&&c.see>S.wait*(close?.4:1)+(w.scope&&d>42?.65:0)&&Math.abs(da)<(close?.4:.25)){c.burst=(c.burst??0)-dt;if(c.burst<(close?-.1:-rr(.15,.45)))c.burst=close?rr(1.1,2):rr(.6,1.3);
-      if(c.burst>0&&c.cool<=0&&(!w.melee||d<2.3)){const e=eye(c),v=[dx,mid(f)-e[1],dz],L=Math.hypot(...v);if(fire(c,v.map(q=>q/L),(G.tdm&&f.i?.045:mate||(f.i&&!f.team)?.04:f.i?.07:S.err)*(w.scope?(f.i&&f.team&&!mate&&!G.tdm?.12:.35):1)*(1+f.spd*(w.scope&&!close?1:close?.35:.5)+(f.boost-1)*.9+(f.air?.25:0))/Math.min(1.6,.8+c.see*.2)))c.cool=Math.max(c.cool,w.scope?1.65:w.auto?(close?.09:.12):close?.23:.36)}}
+      if(c.burst>0&&c.cool<=0&&(!w.melee||d<2.3)){const e=eye(c),v=[dx,mid(f)-e[1],dz],L=Math.hypot(...v);if(fire(c,v.map(q=>q/L),(G.tdm&&f.i?.045:mate||(f.i&&!f.team)?.04:f.i?.07:S.err)*(w.scope?(f.i&&f.team&&!mate&&!G.tdm?.12:.35):1)*(1+f.spd*(w.scope&&!close?1:close?.35:.5)+(f.boost-1)*.9+(f.air?.25:0))/Math.min(1.6,.8+c.see*.2)))c.cool=Math.max(c.cool,w.scope?1.65:w.auto&&!w.pel?(close?.09:.12):close?.23:.36)}}
   }else if(A){c.path=null;gx=A.gx;gz=A.gz;sp=A.sp;feel=false;c.duck=A.duck;c.sprint=A.run&&sp>0;c.dodge=0;const X=A.aim[0]-c.x,Z=A.aim[2]-c.z,q=Math.hypot(X,Z)||1,see=!A.look||Math.sin(G.t*1.6+c.i)>.55,da=turn(c,see||!sp?Math.atan2(X,Z):Math.atan2(gx,gz),dt*9);c.pitch=see?clamp(Math.atan2(A.aim[1]-eye(c)[1],q),-.6,.6):0;
     const g=c.guns[c.cur];if(A.hide&&c.hp<65&&c.kits>0&&c.heal<=0&&c.load<=0&&c.hot<2.6)c.heal=2.2;else if(c.heal<=0&&(A.hide||c.lost>1.5)&&g.mag<GUNS[g.k].mag*.6)reload(c);
     if(A.spray&&Math.abs(da)<.15&&c.cool<=0&&g.mag>4){c.burst=(c.burst??0)-dt*3;if(c.burst<-rr(.6,1.4))c.burst=rr(.4,.8);if(c.burst>0){const e=eye(c),v=[X,A.aim[1]-e[1],Z],L=Math.hypot(...v);if(fire(c,v.map(k=>k/L),.035))c.cool=Math.max(c.cool,.12)}}
@@ -890,7 +890,7 @@ function seatBot(c,dt){const C=c.car,q=G.ride[c.team],me=G.men[0],S=SKILL[G.diff
   if(c.seat===0){turn(c,C.yaw,dt*12);c.pitch=0;driveBot(c,C,q,f,dt);return}
   if(!f){turn(c,C.yaw+(c.seat===1?-.5:c.seat===2?1.6:-1.9)+Math.sin(G.t*.9+c.i)*.4,dt*4);c.pitch=0;const g=c.guns[c.cur];if(g.mag<GUNS[g.k].mag*.6&&c.load<=0)reload(c);return}
   const w=GUNS[c.guns[c.cur].k],dx=f.x-c.x,dz=f.z-c.z,d=Math.hypot(dx,dz)||1,e=eye(c),da=turn(c,Math.atan2(dx,dz),dt*9);c.pitch=Math.atan2(mid(f)-e[1],d);c.see+=dt;
-  if(w.melee||c.see<S.wait+.15||Math.abs(da)>.3)return;c.burst=(c.burst??0)-dt;if(c.burst<-rr(.2,.5))c.burst=rr(.5,1.1);if(c.burst<=0||c.cool>0)return;const v=[dx,mid(f)-e[1],dz],L=Math.hypot(...v);if(fire(c,v.map(q=>q/L),(!c.team||(f.i&&!f.team)?.05:f.i?.08:S.err*1.5)*(1+f.spd*.5+Math.abs(C.v)*.05)))c.cool=Math.max(c.cool,w.scope?1.8:w.auto?.13:.4)}
+  if(w.melee||c.see<S.wait+.15||Math.abs(da)>.3)return;c.burst=(c.burst??0)-dt;if(c.burst<-rr(.2,.5))c.burst=rr(.5,1.1);if(c.burst<=0||c.cool>0)return;const v=[dx,mid(f)-e[1],dz],L=Math.hypot(...v);if(fire(c,v.map(q=>q/L),(!c.team||(f.i&&!f.team)?.05:f.i?.08:S.err*1.5)*(1+f.spd*.5+Math.abs(C.v)*.05)))c.cool=Math.max(c.cool,w.scope?1.8:w.auto&&!w.pel?.13:.4)}
 function driveBot(c,C,q,f,dt){const Z=G.zone,I=C.in={gas:0,steer:0,brake:0},me=G.men[0],tail=q.you&&C!==me.car;if(q.st==='board'){I.brake=1;return}
   if(!tail&&G.teams[c.team].some(k=>k.i&&!k.car&&k.rc===C&&k.hp>0&&!k.down&&Math.hypot(k.x-C.x,k.z-C.z)<22)&&(C.waitT=(C.waitT||0)+dt)<7){I.brake=1;return}
   if(tail){const L=me.car,d=L?Math.hypot(L.x-C.x,L.z-C.z):0;if(!L||d<11+Math.abs(C.v)*.5){I.brake=1;return}} // keep a gap behind you
@@ -1452,7 +1452,7 @@ const SND={
  pistol:{vol:.75,crack:[2100,.045,.8],body:[1700,.12,.55],thump:[230,85,.07,.7]},
  smg:{vol:.55,crack:[3400,.028,.9],body:[2600,.06,.45],thump:[320,150,.035,.45]},
  rifle:{vol:.85,crack:[2700,.05,1],body:[1300,.2,.75],thump:[160,52,.12,.9],echo:[.16,.16]},
- shotgun:{vol:1.1,crack:[1100,.06,.6],body:[720,.42,1.25],thump:[105,34,.26,1.2],clicks:[.36,.5],click:1500},
+ shotgun:{vol:1.1,crack:[1100,.06,.6],body:[720,.42,1.25],thump:[105,34,.26,1.2],clicks:[.10,.17],click:1500},
  sniper:{vol:1.2,crack:[4200,.05,1.2],body:[950,.75,.95],thump:[125,28,.36,1.2],echo:[.3,.42],clicks:[.62,.78,.95],click:2600}};
 function gunSound(x,out,noise,k,v,pan,d,t){const w=SND[k],air=x.createBiquadFilter(),p=x.createStereoPanner(),m=x.createGain();air.type='lowpass';air.frequency.value=Math.max(500,16000/(1+d*.06));m.gain.value=v*w.vol;p.pan.value=clamp(pan,-1,1);m.connect(air).connect(p).connect(out);
   const puff=(type,f,len,g,at,q=.7)=>{const s=x.createBufferSource(),b=x.createBiquadFilter(),e=x.createGain();s.buffer=noise;b.type=type;b.Q.value=q;b.frequency.setValueAtTime(f,at);if(type==='lowpass')b.frequency.exponentialRampToValueAtTime(Math.max(60,f*.15),at+len);e.gain.setValueAtTime(g,at);e.gain.exponentialRampToValueAtTime(.0008,at+len);s.connect(b).connect(e).connect(m);s.start(at,Math.random()*.4,len+.02)};
@@ -1481,7 +1481,7 @@ onPick=()=>blip(720,.12);
 onCar=(c,C)=>{const m=G.men[0],d=Math.hypot(C.x-m.x,C.z-m.z);if(d<40)bang(.22/(1+d*.1),500,.12)};
 onCrash=(C,k)=>{const m=G.men[0],d=Math.hypot(C.x-m.x,C.z-m.z);if(d<120){bang(Math.min(.6,k*.035)/(1+d*.05),900,.3);bang(Math.min(.3,k*.02)/(1+d*.05),4200,.14)}if(m.car===C)shake=Math.min(2.5,shake+k*.1)};
 onPunch=(c,hit)=>{const m=G.men[0],d=Math.hypot(c.x-m.x,c.z-m.z);if(d<25){bang((hit?.32:.1)/(1+d*.12),hit?700:1800,hit?.12:.09);if(hit&&d<12)blip(95,.09,.12)}if(!c.i&&hit)shake=.6};
-onLoad=(c,w,k)=>{if(c.i)return;const f={pistol:2600,smg:2300,rifle:1700,shotgun:1200,sniper:1500}[k];if(k==='shotgun')for(let i=0;i<5;i++)clack(f,.2+i*.33,.35);else{clack(f,.12,.3);clack(f*.7,w.load*.6,.45);if(k==='sniper'||k==='rifle')clack(f*1.4,w.load*.8,.4);clack(f*1.2,w.load*.9,.4)}};
+onLoad=(c,w,k)=>{if(c.i)return;const f={pistol:2600,smg:2300,rifle:1700,shotgun:1200,sniper:1500}[k];if(k==='shotgun')for(let i=0;i<5;i++)clack(f,.12+i*.22,.35);else{clack(f,.12,.3);clack(f*.7,w.load*.6,.45);if(k==='sniper'||k==='rifle')clack(f*1.4,w.load*.8,.4);clack(f*1.2,w.load*.9,.4)}};
 onJump=c=>{if(!c.i){bang(.3,1600,.7);cam.d=9}};
 
 // loadout buttons: on the menu, and while you wait to come back in
