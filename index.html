@@ -190,11 +190,13 @@ class Mesh{constructor(n){this.a=new Float32Array(n);this.n=0}
     c=shade(c,.62);const w=15,h=10,P=[];for(let j=0;j<=h;j++){P.push([]);for(let i=0;i<w;i++){const a=i/w*6.283,p=j/h*3.1416,X=Math.cos(a)*Math.sin(p),Y=Math.cos(p),Z=Math.sin(a)*Math.sin(p),k=r*(.86+.2*Math.sin(X*3.1+x)*Math.cos(Z*2.7+z)+.10*Math.sin(Y*7+X*5+x*3)+.05*Math.sin(Z*13+Y*9));P[j].push([x+X*k,y+Y*k*sq,z+Z*k])}}
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=(i+1)%w;for(const[J,I]of[[j,i],[j,k],[j+1,i],[j,k],[j+1,i],[j+1,k]]){const p=P[J][I],u=[p[0]-x,(p[1]-y)/sq/sq,p[2]-z],l=Math.hypot(...u)||1;this.v(...p,u[0]/l,u[1]/l,u[2]/l,c)}}}
 }
-const world=new Mesh(44e6),SOLID=[],HASH=new Map(),spots=[],ROOMS=[],BLD=[],PERCH=[],CANOPY=[],VSPOT=[];
+const world=new Mesh(44e6),SOLID=[],HG=Array(65536).fill(undefined),NONE=[],spots=[],ROOMS=[],BLD=[],PERCH=[],CANOPY=[],VSPOT=[];
 // plants and street furniture are stamped from detailed models when drawn
 function prop(k,x,y,z,yaw,s,c,h=s){TREES.push({k,x,y,z,s,h,C:Math.cos(yaw),S:Math.sin(yaw),c:c||[1,1,1],v:Math.abs(Math.floor(x*7+z*13))%3})}
-function solid(x,y,z,sx,sy,sz){const b={x0:x-sx/2,x1:x+sx/2,y0:y-sy/2,y1:y+sy/2,z0:z-sz/2,z1:z+sz/2};SOLID.push(b);for(let i=Math.floor((b.x0-1)/8);i<=Math.floor((b.x1+1)/8);i++)for(let j=Math.floor((b.z0-1)/8);j<=Math.floor((b.z1+1)/8);j++){const k=i*1000+j;HASH.has(k)?HASH.get(k).push(b):HASH.set(k,[b])}}
-const near=(x,z)=>HASH.get(Math.floor(x/8)*1000+Math.floor(z/8))||[];
+function solid(x,y,z,sx,sy,sz){const b={x0:x-sx/2,x1:x+sx/2,y0:y-sy/2,y1:y+sy/2,z0:z-sz/2,z1:z+sz/2};SOLID.push(b);for(let i=Math.floor((b.x0-1)/8);i<=Math.floor((b.x1+1)/8);i++)for(let j=Math.floor((b.z0-1)/8);j<=Math.floor((b.z1+1)/8);j++){const k=(i+128)*256+j+128;HG[k]?HG[k].push(b):HG[k]=[b]}}
+// walls and floors in the 8 m square (i, j)
+const cellAt=(i,j)=>i>=-128&&i<128&&j>=-128&&j<128?HG[(i+128)*256+j+128]:undefined;
+const near=(x,z)=>cellAt(Math.floor(x/8),Math.floor(z/8))||NONE;
 const block=(x,y,z,a,b,c,col)=>{world.box(x,y,z,a,b,c,col);solid(x,y,z,a,b,c)};
 const shade=(c,k)=>{const q=[clamp(c[0]*k,0,1),clamp(c[1]*k,0,1),clamp(c[2]*k,0,1)];q.m=c.m;return q},on=(c,m)=>{c.m=m;return c};
 const SAND=hex(0xd9c79a),SEA=hex(0x2f86a0),ROCK=hex(0x9b9284);
@@ -383,7 +385,7 @@ const LAY=[],DET=[];
 // first thing a ray hits in the world: buildings, trees, rocks or the ground
 function slab(b,ox,oy,oz,ix,iy,iz,max){let a=(b.x0-ox)*ix,c=(b.x1-ox)*ix,t0=Math.min(a,c),t1=Math.max(a,c);a=(b.y0-oy)*iy;c=(b.y1-oy)*iy;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));a=(b.z0-oz)*iz;c=(b.z1-oz)*iz;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));return t1>=Math.max(t0,0)&&t0<max?Math.max(t0,0):-1}
 function ray(o,d,max){const ix=1/(d[0]||1e-9),iy=1/(d[1]||1e-9),iz=1/(d[2]||1e-9);let m=max,i=Math.floor(o[0]/8),j=Math.floor(o[2]/8),t0=0;const si=d[0]>0?1:-1,sj=d[2]>0?1:-1,dx=Math.abs(8*ix),dz=Math.abs(8*iz);let tx=d[0]?((i+(si>0?1:0))*8-o[0])/d[0]:1e9,tz=d[2]?((j+(sj>0?1:0))*8-o[2])/d[2]:1e9;
-  while(t0<m){const L=HASH.get(i*1000+j);if(L)for(const b of L){const t=slab(b,o[0],o[1],o[2],ix,iy,iz,m);if(t>=0)m=t}if(tx<tz){t0=tx;tx+=dx;i+=si}else{t0=tz;tz+=dz;j+=sj}}
+  while(t0<m){const L=cellAt(i,j);if(L)for(const b of L){const t=slab(b,o[0],o[1],o[2],ix,iy,iz,m);if(t>=0)m=t}if(tx<tz){t0=tx;tx+=dx;i+=si}else{t0=tz;tz+=dz;j+=sj}}
   for(let t=1;t<m;t+=1.5)if(o[1]+d[1]*t<ground(o[0]+d[0]*t,o[2]+d[2]*t)){m=t;break}return m}
 </script>
 
@@ -488,7 +490,7 @@ const standing=(t,not)=>G.teams[t].find(k=>k!==not&&k.hp>0&&!k.down);
 let onUp=()=>{},onMiss=()=>{};
 // out for good: drop loot, then check whether the whole squad is gone
 function eliminate(c,by,head,blast){if(G.tdm){frag(c,by,head,blast);return}if(c.car)leaveCar(c);const k=c.downBy||by;c.st.out=G.t;logEvent(c,by||k,head,blast,c.down?'finish':'kill');if(k&&k.team!==c.team)for(const i in c.hurtBy){const a=G.men[i],q=c.hurtBy[i];if(a!==k&&a.team===k.team&&q[0]>=12&&G.t-q[1]<60)a.st.as++} // assist: a teammate of the killer who also did real damage
-  c.hp=0;c.down=false;G.alive--;if(k&&k.team!==c.team)k.kills++;c.guns.forEach((g,i)=>{if(g.k!=='fists')G.loot.push({x:c.x-i*1.1,y:floorY(c.x-i*1.1,c.y,c.z-i*.5),z:c.z-i*.5,k:g.k})});G.loot.push({x:c.x+1,y:floorY(c.x+1,c.y,c.z+.6),z:c.z+.6,k:pick(['med','ammo','vest','nade','smoke'])});onFeed(c,k,head,blast,false);
+  c.hp=0;c.down=false;G.alive--;if(k&&k.team!==c.team)k.kills++;c.guns.forEach((g,i)=>{if(g.k!=='fists')putLoot({x:c.x-i*1.1,y:floorY(c.x-i*1.1,c.y,c.z-i*.5),z:c.z-i*.5,k:g.k})});putLoot({x:c.x+1,y:floorY(c.x+1,c.y,c.z+.6),z:c.z+.6,k:pick(['med','ammo','vest','nade','smoke'])});onFeed(c,k,head,blast,false);
   if(!c.i)G.by=k===c?'your own grenade':k?k.name:'the zone';
   if(!standing(c.team))for(const m of G.teams[c.team])if(m.hp>0){eliminate(m,by);return}
   if(!G.teams[c.team].some(m=>m.hp>0)){G.placeOf[c.team]=G.squads;G.squads--;
@@ -530,9 +532,16 @@ const TASTE={rush:[1.5,1,.45],sneak:[1.3,1,.5],camp:[1.2,.9,.8],snipe:[.8,.8,1.7
 const cover3=(c,L)=>{const w=TASTE[!c.team&&c.i===3&&!G.tdm?'snipe':c.role]||TASTE.plain,m=d=>Math.max(...L.map(k=>fit(k,d)));return m(8)*w[0]+m(32)*w[1]+m(95)*w[2]};
 // what picking this gun up would add, and which hand it should replace
 function gain(c,k){const L=c.guns.map(g=>g.k);if(L.includes(k))return[0,0];const now=cover3(c,L);if(GUNS[L[0]].melee)return[cover3(c,[k]),0];if(L.length<2)return[cover3(c,[...L,k])-now+.05,1];const a=cover3(c,[k,L[1]])-now,b=cover3(c,[L[0],k])-now;return a>b?[a,0]:[b,1]}
-function take(c,l){if(GUNS[l.k]&&bare(c)){c.guns=[gun(l.k)];c.cur=0;c.load=0;c.cool=.3}else if(GUNS[l.k]){const g=gun(l.k),same=c.guns.find(q=>q.k===l.k);if(same){same.res+=GUNS[l.k].mag*2}else if(c.guns.length<2){c.guns.push(g);c.cur=c.guns.length-1}else{const i=c.guns.findIndex(q=>q.k==='pistol'),j=c.i&&!oldG(c)?gain(c,l.k)[1]:i>=0?i:c.cur,old=c.guns[j];c.guns[j]=g;c.cur=j;if(old.k!=='pistol')G.loot.push({x:l.x,y:l.y,z:l.z,k:old.k,wait:1})}c.load=0}
+/* Loot sorted into 8 m squares, so nobody has to look at every item on the map. Same items, same order as walking G.loot. */
+let LB=null,LBof=null,LN=0;const lkey=(x,z)=>(Math.floor(x/8)+128)*256+Math.floor(z/8)+128;
+function lootAdd(l){l.ln=LN++;const k=lkey(l.x,l.z);(LB[k]||(LB[k]=[])).push(l)}
+function lootSync(){if(LBof!==G.loot){LB=Array(65536).fill(undefined);LBof=G.loot;LN=0;for(const l of G.loot)lootAdd(l)}}
+function putLoot(l){lootSync();G.loot.push(l);lootAdd(l)}
+function dropLoot(l){lootSync();const i=G.loot.indexOf(l);G.loot.splice(i,1);l.gone=true;const b=LB[lkey(l.x,l.z)];b.splice(b.indexOf(l),1)}
+function lootIn(x,z,r){lootSync();const O=[],a=Math.max(-128,Math.floor((x-r)/8)),b=Math.min(127,Math.floor((x+r)/8)),c=Math.max(-128,Math.floor((z-r)/8)),d=Math.min(127,Math.floor((z+r)/8));for(let i=a;i<=b;i++)for(let j=c;j<=d;j++){const L=LB[(i+128)*256+j+128];if(L)for(const l of L)O.push(l)}return O.length>1?O.sort((p,q)=>p.ln-q.ln):O}
+function take(c,l){if(GUNS[l.k]&&bare(c)){c.guns=[gun(l.k)];c.cur=0;c.load=0;c.cool=.3}else if(GUNS[l.k]){const g=gun(l.k),same=c.guns.find(q=>q.k===l.k);if(same){same.res+=GUNS[l.k].mag*2}else if(c.guns.length<2){c.guns.push(g);c.cur=c.guns.length-1}else{const i=c.guns.findIndex(q=>q.k==='pistol'),j=c.i&&!oldG(c)?gain(c,l.k)[1]:i>=0?i:c.cur,old=c.guns[j];c.guns[j]=g;c.cur=j;if(old.k!=='pistol')putLoot({x:l.x,y:l.y,z:l.z,k:old.k,wait:1})}c.load=0}
   else if(l.k==='ammo')for(const g of c.guns)g.res+=GUNS[g.k].mag*2;else if(l.k==='med')c.kits++;else if(l.k==='nade')c.nades+=2;else if(l.k==='smoke')c.smokes+=2;else c.ar=100;
-  G.loot.splice(G.loot.indexOf(l),1);if(!c.i)onPick(l)}
+  dropLoot(l);if(!c.i)onPick(l)}
 function leave(c){const p=G.plane;c.plane=false;c.x=p.x-p.dx*9+rr(-2,2);c.z=p.z-p.dz*9+rr(-2,2);c.y=p.y-3;onJump(c)}
 let onJump=()=>{};
 function flyPlane(dt){const p=G.plane;if(!p)return;p.s+=p.v*dt;p.x=p.sx+p.dx*p.s;p.z=p.sz+p.dz*p.s;const d=Math.hypot(p.x,p.z);p.open=d<745;const end=p.s>830&&d>690;for(const c of G.men)if(c.plane){c.x=p.x;c.y=p.y;c.z=p.z;if(end||(c.i&&p.open&&(c.team?p.s>=c.jumpAt:!G.men[0].plane&&(c.jumpT=(c.jumpT||0)+dt)>c.i*.35)))leave(c)}if(p.s>2900)G.plane=null}
@@ -547,7 +556,7 @@ function move(c,dt){
     if(c.y+1.2<b.y0&&!c.drop){if(c.vy>0)c.vy=0;c.y=Math.min(c.y,b.y0-1.75);continue} // bumped your head
     if(d>1e-4){c.x=qx+dx/d*.42;c.z=qz+dz/d*.42}
     else{if(c.vy>0&&c.y+1.4<b.y0){c.vy=0;continue}const a=[c.x-b.x0,b.x1-c.x,c.z-b.z0,b.z1-c.z],m=Math.min(...a);if(m===a[0])c.x=b.x0-.42;else if(m===a[1])c.x=b.x1+.42;else if(m===a[2])c.z=b.z0-.42;else c.z=b.z1+.42}}
-  if(!c.drop)for(const C of G.cars)if(Math.abs(C.x-c.x)<3&&Math.abs(C.z-c.z)<3&&Math.abs(C.y-c.y)<1.2){const[a,b]=inCar(C,c.x,c.z);const A=C.K.hw+.35,B=C.K.hl+.35;if(Math.abs(a)<A&&Math.abs(b)<B&&(Math.abs(C.v)<5||!C.seats[0]||C.seats[0].team===c.team)){const p=A-Math.abs(a)<B-Math.abs(b)?fromCar(C,Math.sign(a||1)*A,b):fromCar(C,a,Math.sign(b)*B);if(isFree(...p)||c.y>ground(c.x,c.z)+.5){c.x=p[0];c.z=p[1]}}}
+  if(!c.drop)for(const C of carsBy(c.x,c.z))if(Math.abs(C.x-c.x)<3&&Math.abs(C.z-c.z)<3&&Math.abs(C.y-c.y)<1.2){const[a,b]=inCar(C,c.x,c.z);const A=C.K.hw+.35,B=C.K.hl+.35;if(Math.abs(a)<A&&Math.abs(b)<B&&(Math.abs(C.v)<5||!C.seats[0]||C.seats[0].team===c.team)){const p=A-Math.abs(a)<B-Math.abs(b)?fromCar(C,Math.sign(a||1)*A,b):fromCar(C,a,Math.sign(b)*B);if(isFree(...p)||c.y>ground(c.x,c.z)+.5){c.x=p[0];c.z=p[1]}}}
   if(was&&!c.drop&&c.vy<=0&&c.y-fl<.55)c.y=fl; // walk down steps instead of falling off each one
   c.air=c.y>fl+.12;if(c.y<=fl||(!c.air&&c.vy<=0)){c.y=fl;c.vy=0;c.drop=false}
   const sp=Math.hypot(c.mvx,c.mvz);c.spd+=(sp-c.spd)*Math.min(1,dt*10);c.walk+=sp*dt*(c.sprint?9.6:6.8)}
@@ -671,7 +680,7 @@ function bot(c,dt){c.prone=false;
   if(!c.drop&&!c.down&&swimOut(c,dt))return;
   if(!c.drop&&!c.down&&wedged(c,dt))return;
   if(c.car){seatBot(c,dt);return}
-  if(c.drop){if(!c.team&&!G.men[0].plane){const m=G.men[0];c.goal=[m.x+Math.cos(c.i*2.1)*7,m.z+Math.sin(c.i*2.1)*7];if((c.dlT=(c.dlT||0)-dt)<0){c.dlT=.8;c.dl=null;let q=75;for(const l of G.loot)if(GUNS[l.k]&&!G.teams[0].some(k=>k!==c&&k.dl===l)&&isFree(l.x,l.z)){const d=Math.hypot(l.x-m.x,l.z-m.z)+(bAt(l.x,l.z)?18:0)+(l.k==='pistol'?25:0)+Math.max(0,l.y-ground(l.x,l.z))*3;if(d<q){q=d;c.dl=l}}}if(c.dl)c.goal=[c.dl.x,c.dl.z]}const x=c.goal[0]-c.x,z=c.goal[1]-c.z,l=Math.hypot(x,z)||1;const q=Math.min(1,l/14);c.mvx=x/l*q;c.mvz=z/l*q;c.yaw=Math.atan2(x,z);return}
+  if(c.drop){if(!c.team&&!G.men[0].plane){const m=G.men[0];c.goal=[m.x+Math.cos(c.i*2.1)*7,m.z+Math.sin(c.i*2.1)*7];if((c.dlT=(c.dlT||0)-dt)<0){c.dlT=.8;c.dl=null;let q=75;for(const l of lootIn(m.x,m.z,76))if(GUNS[l.k]&&!G.teams[0].some(k=>k!==c&&k.dl===l)&&isFree(l.x,l.z)){const d=Math.hypot(l.x-m.x,l.z-m.z)+(bAt(l.x,l.z)?18:0)+(l.k==='pistol'?25:0)+Math.max(0,l.y-ground(l.x,l.z))*3;if(d<q){q=d;c.dl=l}}}if(c.dl)c.goal=[c.dl.x,c.dl.z]}const x=c.goal[0]-c.x,z=c.goal[1]-c.z,l=Math.hypot(x,z)||1;const q=Math.min(1,l/14);c.mvx=x/l*q;c.mvz=z/l*q;c.yaw=Math.atan2(x,z);return}
   c.alert-=dt;c.hideCd-=dt;c.lost+=dt;c.duck=false;c.quiet=false;c.jt=(c.jt||0)-dt;
   const team=G.teams[c.team],lead=leader(c),boss=lead===c,mate=!c.team&&!G.tdm,ld=Math.hypot(lead.x-c.x,lead.z-c.z);
   if(c.down){if(c.hot>0&&!c.path&&(c.crawl=(c.crawl||0)-dt)<0){c.crawl=1.5;const e=c.downBy;if(e&&e.hp>0)c.path=coverFrom(c,e)}
@@ -698,19 +707,19 @@ function bot(c,dt){c.prone=false;
     if(best!==c.foe){c.foe=best;c.see=best?S.wait*(c.pre||0):0;c.side=Math.random()<.5?-1:1}c.dist=bd;
     // looting: grab what's underfoot; with no gun, run for the closest one nobody on the squad has called
     const me0=G.men[0],shy=l=>mate&&me0.hp>0&&Math.hypot(l.x-me0.x,l.z-me0.z)<(GUNS[l.k]?(bare(me0)?9:0):14);
-    for(const l of G.loot)if(Math.abs(l.x-c.x)<1.7&&Math.abs(l.z-c.z)<1.7&&Math.abs(l.y-c.y)<1.6&&!l.wait&&(l===c.lg||!shy(l))){if(GUNS[l.k]?(oldG(c)?none||c.guns.length<2||(wantSnipe&&l.k==='sniper'):none||gain(c,l.k)[0]>.1)&&!c.guns.some(g=>g.k===l.k):l.k==='vest'?c.ar<=0:l.k==='med'?c.kits<2:l.k==='nade'?c.nades<2:l.k==='smoke'?c.smokes<3:false){take(c,l);if(l===c.lg)c.lg=c.path=null;break}}
-    if(c.lg&&(!G.loot.includes(c.lg)||!(bare(c)||poor||wantSnipe||!GUNS[c.lg.k]||(!oldG(c)&&gain(c,c.lg.k)[0]>.1))||(tail&&ld>(none?110:55))||(best&&!bare(c)&&(oldG(c)||c.hot>0||!GUNS[c.lg.k]||(bd<28&&Math.hypot(c.lg.x-c.x,c.lg.z-c.z)>9)||bd<9)))){c.lg=null;c.path=null}
-    if(!c.lg&&!urgent&&(bare(c)||(poor&&!best&&me0.hot<=0&&!me0.down)||(wantSnipe&&!best&&Math.random()<.2))){let b=null,q=bare(c)?150:70;for(const l of G.loot)if(GUNS[l.k]&&(bare(c)||(poor&&l.k!=='pistol')||l.k==='sniper')&&!(l.no>G.t)&&isFree(l.x,l.z)&&!shy(l)&&!team.some(k=>k!==c&&k.lg===l&&k.hp>0)){const d=Math.hypot(l.x-c.x,l.z-c.z)+Math.abs(l.y-c.y)*2.5+(l.k==='pistol'?12:0)-(wantSnipe&&l.k==='sniper'?25:0)+(outside(l)?80:0);if(d<q&&(!tail||Math.hypot(l.x-lead.x,l.z-lead.z)<(none?100:50))){q=d;b=l}}if(b){c.lg=b;c.path=null;c.camp=null}}
+    for(const l of lootIn(c.x,c.z,1.8))if(Math.abs(l.x-c.x)<1.7&&Math.abs(l.z-c.z)<1.7&&Math.abs(l.y-c.y)<1.6&&!l.wait&&(l===c.lg||!shy(l))){if(GUNS[l.k]?(oldG(c)?none||c.guns.length<2||(wantSnipe&&l.k==='sniper'):none||gain(c,l.k)[0]>.1)&&!c.guns.some(g=>g.k===l.k):l.k==='vest'?c.ar<=0:l.k==='med'?c.kits<2:l.k==='nade'?c.nades<2:l.k==='smoke'?c.smokes<3:false){take(c,l);if(l===c.lg)c.lg=c.path=null;break}}
+    if(c.lg&&(c.lg.gone||!(bare(c)||poor||wantSnipe||!GUNS[c.lg.k]||(!oldG(c)&&gain(c,c.lg.k)[0]>.1))||(tail&&ld>(none?110:55))||(best&&!bare(c)&&(oldG(c)||c.hot>0||!GUNS[c.lg.k]||(bd<28&&Math.hypot(c.lg.x-c.x,c.lg.z-c.z)>9)||bd<9)))){c.lg=null;c.path=null}
+    if(!c.lg&&!urgent&&(bare(c)||(poor&&!best&&me0.hot<=0&&!me0.down)||(wantSnipe&&!best&&Math.random()<.2))){let b=null,q=bare(c)?150:70;for(const l of lootIn(c.x,c.z,q+26))if(GUNS[l.k]&&(bare(c)||(poor&&l.k!=='pistol')||l.k==='sniper')&&!(l.no>G.t)&&isFree(l.x,l.z)&&!shy(l)&&!team.some(k=>k!==c&&k.lg===l&&k.hp>0)){const d=Math.hypot(l.x-c.x,l.z-c.z)+Math.abs(l.y-c.y)*2.5+(l.k==='pistol'?12:0)-(wantSnipe&&l.k==='sniper'?25:0)+(outside(l)?80:0);if(d<q&&(!tail||Math.hypot(l.x-lead.x,l.z-lead.z)<(none?100:50))){q=d;b=l}}if(b){c.lg=b;c.path=null;c.camp=null}}
     // a fight that isn't worth taking yet: they're far, they haven't hit us, and what we carry can't really reach them
     const cold=!!best&&!oldG(c)&&bd>30&&c.hot<=0&&best.foe!==c&&!me0.down&&Math.max(...c.guns.map(g=>fit(g.k,bd)))<(G.t<150?.72:.5);
     // shopping: no fight on, so go get the gun that fills the hole in what you carry
     if(!c.lg&&!urgent&&!bare(c)&&(!best||cold)&&!c.save&&(!c.tac||cold)&&c.hot<=0&&(c.lost>1.5||cold)&&!oldG(c)&&!(c.camp&&c.camp.set&&c.guns.length>1)&&!(mate&&(me0.hot>0||me0.down))&&(c.shT||0)<G.t){c.shT=G.t+rr(1,2);const up={};let any=0;for(const k in GUNS)if(k!=='fists'){up[k]=gain(c,k)[0];any=Math.max(any,up[k])}
-      if(any>.15){let b=null,q=0;const R=boss&&!mate?(G.t<170?85:55):38;for(const l of G.loot){const g=up[l.k];if(!(g>.15)||l.no>G.t)continue;const d=Math.hypot(l.x-c.x,l.z-c.z)+Math.abs(l.y-c.y)*2.5;if(d>R||(!boss&&Math.hypot(l.x-lead.x,l.z-lead.z)>45))continue;const v=g*45-d;if(v+20<=q||!isFree(l.x,l.z)||outside(l)||Math.hypot(l.x-Z.nx,l.z-Z.nz)>Math.max(Z.nr,60)*1.25||shy(l)||team.some(k=>k!==c&&k.lg===l&&k.hp>0))continue;q=v+20;b=l}if(b){c.lg=b;c.path=null;c.camp=null;c.tac=null;c.tacT=G.t+4}}}
+      if(any>.15){let b=null,q=0;const R=boss&&!mate?(G.t<170?85:55):38;for(const l of lootIn(c.x,c.z,R+1)){const g=up[l.k];if(!(g>.15)||l.no>G.t)continue;const d=Math.hypot(l.x-c.x,l.z-c.z)+Math.abs(l.y-c.y)*2.5;if(d>R||(!boss&&Math.hypot(l.x-lead.x,l.z-lead.z)>45))continue;const v=g*45-d;if(v+20<=q||!isFree(l.x,l.z)||outside(l)||Math.hypot(l.x-Z.nx,l.z-Z.nz)>Math.max(Z.nr,60)*1.25||shy(l)||team.some(k=>k!==c&&k.lg===l&&k.hp>0))continue;q=v+20;b=l}if(b){c.lg=b;c.path=null;c.camp=null;c.tac=null;c.tacT=G.t+4}}}
     if(c.lg&&mate&&c.i&&me0.down&&!bare(c)){c.lg=null;c.path=null} // you're knocked: drop the shopping
     if(c.lg){c.goal=[c.lg.x,c.lg.z];if(!c.path&&!urgent)c.path=findPath(c,c.lg.x,c.lg.z,c.lg.y)}
     // knocked teammate: win the fight or lose the shooters first, then go. Nobody revives under fire.
     if(c.save&&(c.save.hp<=0||!c.save.down))c.save=null;
-    if(!urgent&&!best&&!bare(c)&&!c.lg&&!c.camp&&c.lost>4&&Math.random()<(mate||!oldG(c)?.3:.12)){let q=mate?20:oldG(c)?14:26;for(const l of G.loot){if(l.wait||l.no>G.t||shy(l)||!isFree(l.x,l.z)||Math.abs(l.y-c.y)>1.5)continue;const need=l.k==='smoke'?c.smokes<2:l.k==='nade'?c.nades<1:l.k==='med'?c.kits<(oldG(c)?1:2):l.k==='vest'?c.ar<=0:false,d=Math.hypot(l.x-c.x,l.z-c.z);if(need&&d<q){q=d;c.lg=l;c.path=null}}}
+    if(!urgent&&!best&&!bare(c)&&!c.lg&&!c.camp&&c.lost>4&&Math.random()<(mate||!oldG(c)?.3:.12)){let q=mate?20:oldG(c)?14:26;for(const l of lootIn(c.x,c.z,q+1)){if(l.wait||l.no>G.t||shy(l)||!isFree(l.x,l.z)||Math.abs(l.y-c.y)>1.5)continue;const need=l.k==='smoke'?c.smokes<2:l.k==='nade'?c.nades<1:l.k==='med'?c.kits<(oldG(c)?1:2):l.k==='vest'?c.ar<=0:false,d=Math.hypot(l.x-c.x,l.z-c.z);if(need&&d<q){q=d;c.lg=l;c.path=null}}}
     /* Is it worth it right now? Danger = enemies we know about who can see the knocked player.
        Out of their sight: go. In their sight: go if enough of us are covering, or time is running out. Never while being hit. */
     const threats=[];if(team.some(k=>k.down))for(const k of team)if(k.hp>0&&k.i&&!k.down&&k.foe&&k.foe.hp>0&&!k.foe.down&&k.lost<2.5&&!threats.includes(k.foe))threats.push(k.foe);
@@ -814,7 +823,7 @@ function bot(c,dt){c.prone=false;
     else if(c.heal<=0){if(oldG(c)){if(c.cur&&c.guns[0].mag>0)swap(c,0)}else if(c.load<=0){const o=c.guns[1-c.cur];if(o&&c.lost>4&&o.mag<GUNS[o.k].mag*.6&&c.guns[c.cur].mag>=GUNS[c.guns[c.cur].k].mag*.6){swap(c,1-c.cur);c.swT=G.t+3}else pickGun(c,c.known&&G.t-c.known.t<10?Math.hypot(c.known.x-c.x,c.known.z-c.z):bAt(c.x,c.z)&&!(c.camp&&c.camp.set)?8:c.camp?70:40)}const g=c.guns[c.cur];if(g.mag<GUNS[g.k].mag*.6)reload(c)}}
   if(offRoof){const x=c.x-here.x,z=c.z-here.z,ax=here.hw-Math.abs(x)<here.hd-Math.abs(z);gx=ax?Math.sign(x)||1:0;gz=ax?0:Math.sign(z)||1;sp=1;feel=false;c.dodge=0;c.camp=c.path=null}
   // a jeep is coming right at us: jump out of the way
-  const car=G.cars.find(C=>{if(Math.abs(C.v)<7||!C.seats[0]||C.seats[0].team===c.team||Math.abs(C.x-c.x)>32||Math.abs(C.z-c.z)>32)return false;const[a,b]=inCar(C,c.x,c.z),q=b*Math.sign(C.v);return Math.abs(a)<2.6&&q>0&&q<Math.abs(C.v)*1.15&&Math.abs(C.y-c.y)<2});
+  const car=(G.fast||G.cars).find(C=>{if(Math.abs(C.v)<7||!C.seats[0]||C.seats[0].team===c.team||Math.abs(C.x-c.x)>32||Math.abs(C.z-c.z)>32)return false;const[a,b]=inCar(C,c.x,c.z),q=b*Math.sign(C.v);return Math.abs(a)<2.6&&q>0&&q<Math.abs(C.v)*1.15&&Math.abs(C.y-c.y)<2});
   const n=G.nades.find(n=>!n.smoke&&(n.by.team!==c.team||n.by===c)&&Math.hypot(n.x-c.x,n.z-c.z)<8&&n.age>.3);
   if(n){const l=Math.hypot(c.x-n.x,c.z-n.z)||1;[gx,gz]=steer(c,(c.x-n.x)/l,(c.z-n.z)/l);sp=1;c.sprint=true;c.camp=c.path=null;c.duck=false}
   else if(car){const[a]=inCar(car,c.x,c.z),k=a<0?-1:1;gx=Math.cos(car.yaw)*k;gz=-Math.sin(car.yaw)*k;sp=1;c.sprint=true;c.duck=false;c.camp=null;if(!c.air&&Math.random()<dt*2)c.vy=5.6}
@@ -863,13 +872,16 @@ function parkCars(){const L=[],add=(x,z,yaw,bio,kind=pick(PARK[bio]))=>L.push({x
   for(const[x,z,yaw,bio]of V){if(L.length>=112)break;if(!carFree(x,z)||L.some(c=>Math.abs(c.x-x)<9&&Math.abs(c.z-z)<9)||L.filter(c=>Math.hypot(c.x-x,c.z-z)<60).length>4)continue;add(x,z,yaw,bio)}
   return L}
 const inCar=(C,x,z)=>{const dx=x-C.x,dz=z-C.z,s=Math.sin(C.yaw),c=Math.cos(C.yaw);return[dx*c-dz*s,dx*s+dz*c]},fromCar=(C,a,b)=>{const s=Math.sin(C.yaw),c=Math.cos(C.yaw);return[C.x+a*c+b*s,C.z-a*s+b*c]};
-function carRay(C,o,d,max){const K=C.K;const[x,z]=inCar(C,o[0],o[2]),s=Math.sin(C.yaw),c=Math.cos(C.yaw),a=d[0]*c-d[2]*s,b=d[0]*s+d[2]*c;return slab({x0:-K.hw,x1:K.hw,y0:C.y+.3,y1:C.y+K.hull,z0:-K.hl,z1:K.hl},x,o[1],z,1/(a||1e-9),1/(d[1]||1e-9),1/(b||1e-9),max)}
+function carRay(C,o,d,max){const K=C.K,X=C.x-o[0],Z=C.z-o[2],w=X*d[2]-Z*d[0],R=K.hw+K.hl+.5;if(w*w>R*R*(d[0]*d[0]+d[2]*d[2]))return -1;const[x,z]=inCar(C,o[0],o[2]),s=Math.sin(C.yaw),c=Math.cos(C.yaw),a=d[0]*c-d[2]*s,b=d[0]*s+d[2]*c;return slab({x0:-K.hw,x1:K.hw,y0:C.y+.3,y1:C.y+K.hull,z0:-K.hl,z1:K.hl},x,o[1],z,1/(a||1e-9),1/(d[1]||1e-9),1/(b||1e-9),max)}
 function seatMan(c){const C=c.car,[a,b,h]=C.K.seats[c.seat],p=fromCar(C,a,b);c.x=p[0];c.z=p[1];c.y=C.y+h+b*Math.sin(C.pitch);c.duck=true;c.air=false;c.vy=0;c.spd=0;c.mvx=c.mvz=0;c.sprint=false}
 function enterCar(c,C){if(C.dead||c.car||c.down||c.hp<=0)return false;const i=C.seats.findIndex(q=>!q);if(i<0||C.seats.some(q=>q&&q.team!==c.team))return false;C.seats[i]=c;c.car=C;c.seat=i;c.path=c.camp=c.save=null;c.heal=0;c.boost=1;c.pos=0;c.prone=false;seatMan(c);onCar(c,C);return true}
 function leaveCar(c){const C=c.car;if(!C)return;C.seats[c.seat]=null;c.car=null;c.duck=false;let p=null;for(const[a,b]of c.seat%2?[[-2,0],[2,0],[-2,-1.8],[2,-1.8],[0,-3.4],[0,3.4]]:[[2,0],[-2,0],[2,-1.8],[-2,-1.8],[0,-3.4],[0,3.4]]){const q=fromCar(C,a,b);if(isFree(...q)){p=q;break}}if(!p)p=[C.x,C.z];c.x=p[0];c.z=p[1];c.y=floorY(p[0],C.y+.6,p[1]);c.vx=Math.sin(C.yaw)*C.v*.3;c.vz=Math.cos(C.yaw)*C.v*.3;c.think=.1;onCar(c,C)}
 function swapSeat(c){const C=c.car;if(!C)return;const from=c.seat,n=C.seats.length,free=[1,2,3].slice(0,n-1).map(k=>(from+k)%n).find(i=>!C.seats[i]),to=free!==undefined&&(from===0||C.seats[0]===null)?free:from?0:1;for(const i of[from&&!C.seats[0]?0:to]){const o=C.seats[i];C.seats[from]=o;if(o){o.seat=from;seatMan(o)}C.seats[i]=c;c.seat=i;seatMan(c);return}}
 function hurtCar(C,d,by){if(C.dead)return;C.hp-=d;if(by)C.by=by;if(C.hp>0)return;C.dead=true;C.v=0;C.hp=0;const who=C.by||C.seats.find(Boolean);for(const c of[...C.seats])if(c)leaveCar(c);if(who)boom({x:C.x,y:C.y+.6,z:C.z,by:who})}
-function stepCar(C,dt){const D=C.seats[0],K=C.K,I=D&&!C.dead?C.in:{gas:0,steer:0,brake:.7},v0=C.v;C.hitT-=dt;
+function stepCar(C,dt){if(C.v===0&&!C.jolt&&!C.seats.some(Boolean)){C.hitT-=dt;C.st+=(0-C.st)*Math.min(1,dt*7);C.x=clamp(C.x,-HALF+20,HALF-20);C.z=clamp(C.z,-HALF+20,HALF-20);let f=C.fl;
+    if(!f||f[0]!==C.x||f[1]!==C.y||f[2]!==C.z||f[3]!==C.yaw){const s=Math.sin(C.yaw),c=Math.cos(C.yaw),F=floorY(C.x+s*1.3,C.y+.2,C.z+c*1.3),B=floorY(C.x-s*1.3,C.y+.2,C.z-c*1.3);f=C.fl=[C.x,C.y,C.z,C.yaw,Math.max((F+B)/2,floorY(C.x,C.y+.2,C.z)-.12,-.6),Math.atan2(F-B,2.6)]}
+    const fl=f[4];C.y=fl>C.y?C.y+(fl-C.y)*Math.min(1,dt*18):Math.max(fl,C.y-11*dt);C.pitch+=(f[5]-C.pitch)*Math.min(1,dt*9);return}
+  const D=C.seats[0],K=C.K,I=D&&!C.dead?C.in:{gas:0,steer:0,brake:.7},v0=C.v;C.hitT-=dt;
   C.v+=I.gas*(I.gas*C.v<0?20:I.gas>0?K.acc*(1-Math.max(0,C.v)/K.top*.45):6)*dt;if(I.brake)C.v-=Math.sign(C.v)*Math.min(Math.abs(C.v),22*I.brake*dt);if(!I.gas)C.v-=C.v*Math.min(1,.55*dt);C.v-=C.v*Math.abs(C.v)*.0032*dt+Math.sin(C.pitch)*7*dt*(Math.abs(C.v)>.4||I.gas?1:0);C.v=clamp(C.v,-8,K.top);if(Math.abs(C.v)<.05&&!I.gas)C.v=0;
   C.st+=(I.steer-C.st)*Math.min(1,dt*7);const dy=C.st*Math.min(1,Math.abs(C.v)/6)*Math.sign(C.v)*2.05*K.grip/(1+Math.abs(C.v)/26)*dt;C.yaw+=dy;if(D&&!D.i)D.yaw+=dy;for(const c of C.seats)if(c&&!c.i&&c.seat)c.yaw+=dy;
   const s=Math.sin(C.yaw),c=Math.cos(C.yaw);let nx=C.x+s*C.v*dt,nz=C.z+c*C.v*dt;if(ground(nx,nz)<-.55&&ground(nx,nz)<ground(C.x,C.z)){C.v*=.2;nx=C.x;nz=C.z}
@@ -935,7 +947,11 @@ function driveBot(c,C,q,f,dt){const Z=G.zone,I=C.in={gas:0,steer:0,brake:0},me=G
   let av=0;for(const o of G.cars)if(o!==C&&Math.abs(o.x-C.x)<16&&Math.abs(o.z-C.z)<16){const[x,b]=inCar(C,o.x,o.z);if(b>0&&b<5+Math.abs(C.v)*.8&&Math.abs(x)<3.4){av=x<0?1:-1;top=Math.min(top,b<7?5:11)}}
   I.steer=clamp(da*2.4+av*.8,-1,1);if(C.v<top)I.gas=1;else if(C.v>top+2)I.brake=.8;
   if(Math.abs(C.v)<1.1)C.stk+=dt;else{C.stk=0;if(Math.abs(C.v)>7)C.jam=Math.max(0,C.jam-dt*.4)}if(C.stk>1.1){C.stk=0;C.jam++;C.rev=rr(.9,1.5);C.rs=-Math.sign(da||1)*(C.jam%2?1:-1)}}
-function carsTick(dt){for(let t=0;t<G.teams.length;t++)if((G.rideT[t]-=dt)<0){G.rideT[t]=rr(.3,.5);rideTick(t)}for(const C of G.cars)stepCar(C,dt)}
+function carsTick(dt){for(let t=0;t<G.teams.length;t++)if((G.rideT[t]-=dt)<0){G.rideT[t]=rr(.3,.5);rideTick(t)}for(const C of G.cars)stepCar(C,dt);
+  // who's moving fast, and which 16 m square each car is in, for everyone who needs to ask this step
+  G.fast=G.cars.filter(C=>Math.abs(C.v)>=7);if(!G.cg){G.cg=Array(16384).fill(undefined);G.cars.forEach((C,i)=>{C.ci=i;C.ck=-1})}
+  for(const C of G.cars){const k=(Math.floor(C.x/16)+64)*128+Math.floor(C.z/16)+64;if(k!==C.ck){if(C.ck>=0){const b=G.cg[C.ck];b.splice(b.indexOf(C),1)}(G.cg[k]||(G.cg[k]=[])).push(C);C.ck=k}}}
+function carsBy(x,z){if(!G.cg)return G.cars;const i=Math.floor(x/16)+64,j=Math.floor(z/16)+64;let O=NONE;for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){const L=G.cg[a*128+b];if(L&&L.length){if(O===NONE)O=[];for(const C of L)O.push(C)}}return O.length>1?O.sort((p,q)=>p.ci-q.ci):O}
 function stepMatch(dt){if(!G)return;G.t+=dt;routeWork(60000);flyPlane(dt);nadeTick(dt);if(G.tdm){if(!G.over)for(const c of G.men)if(c.hp<=0&&(c.dead-=dt)<=0)spawnMan(c)}else{if(!G.over)zoneStep(dt);carsTick(dt)}{const m=G.men[0];G.heat=0;for(const c of G.men)if(c.foe===m&&c.hp>0&&!c.down&&c.lost<.5&&!c.quiet)G.heat++}for(const c of G.men)if(c.hp>0){if(c.i)bot(c,dt);move(c,dt);tickMan(c,dt)}for(const s of G.shots)s.t-=dt;G.shots=G.shots.filter(s=>s.t>0);record()}
 </script>
 
@@ -1322,11 +1338,17 @@ function chunkWorld(){const a=world.a,n=world.n/27,C2=CN*CN,key=new Uint16Array(
   for(let i=0;i<n;i++){const p=i*27,x=(a[p]+a[p+9]+a[p+18])/3,z=(a[p+2]+a[p+11]+a[p+20])/3,L=det[i]?2:0;key[i]=1+L*C2+clamp(Math.floor((z+HALF)/CS),0,CN-1)*CN+clamp(Math.floor((x+HALF)/CS),0,CN-1);cnt[key[i]+1]++;ys[key[i]]+=a[p+1]}
   for(let k=1;k<cnt.length;k++)cnt[k]+=cnt[k-1];const at=cnt.slice(),B=new ArrayBuffer(n*60),f=new Float32Array(B),b=new Int8Array(B),u=new Uint8Array(B);
   for(let i=0;i<n;i++){let o=at[key[i]]++*3;for(let v=0;v<3;v++,o++){const p=i*27+v*9;f[o*5]=a[p];f[o*5+1]=a[p+1];f[o*5+2]=a[p+2];for(let q=0;q<3;q++)b[o*20+12+q]=a[p+3+q]*127;const m=Math.floor(a[p+6]/2);u[o*20+16]=clamp(a[p+6]-m*2,0,1)*255;u[o*20+17]=clamp(a[p+7],0,1)*255;u[o*20+18]=clamp(a[p+8],0,1)*255;u[o*20+19]=m}}
-  for(let k=1;k<=C2*3;k++)if(cnt[k+1]>cnt[k]){const q=(k-1)%C2;CH.push({s:cnt[k]*3,n:(cnt[k+1]-cnt[k])*3,x:(q%CN+.5)*CS-HALF,z:(Math.floor(q/CN)+.5)*CS-HALF,y:ys[k]/(cnt[k+1]-cnt[k]),L:Math.floor((k-1)/C2)})}
+  // each chunk is also cut into short runs (drawing order unchanged) with their own outline, so only the part in the picture is sent
+  const runs=(a,b)=>{const R=[];for(let i=a;i<b;i+=RUN){const e=Math.min(b,i+RUN),q={s:i*3,n:(e-i)*3,X0:1e9,Y0:1e9,Z0:1e9,X1:-1e9,Y1:-1e9,Z1:-1e9};for(let o=i*3;o<e*3;o++){const x=f[o*5],y=f[o*5+1],z=f[o*5+2];if(x<q.X0)q.X0=x;if(x>q.X1)q.X1=x;if(y<q.Y0)q.Y0=y;if(y>q.Y1)q.Y1=y;if(z<q.Z0)q.Z0=z;if(z>q.Z1)q.Z1=z}R.push(q)}return R};
+  for(let k=1;k<=C2*3;k++)if(cnt[k+1]>cnt[k]){const q=(k-1)%C2;CH.push({R:runs(cnt[k],cnt[k+1]),s:cnt[k]*3,n:(cnt[k+1]-cnt[k])*3,x:(q%CN+.5)*CS-HALF,z:(Math.floor(q/CN)+.5)*CS-HALF,y:ys[k]/(cnt[k+1]-cnt[k]),L:Math.floor((k-1)/C2)})}
   world.a=null;const va=gl.createVertexArray(),g=gl.createBuffer();gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,g);gl.bufferData(gl.ARRAY_BUFFER,B,gl.STATIC_DRAW);for(const[i,s,t,nr,o]of[[0,3,gl.FLOAT,false,0],[1,3,gl.BYTE,true,12],[2,4,gl.UNSIGNED_BYTE,true,16]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,s,t,nr,20,o)}return{va,b:g,n:n*3}}
-let TRI=0;
-function drawWorld(ok){gl.bindVertexArray(bWorld.va);let s=-1,e=-1;const go=()=>{if(e>s){gl.drawArrays(gl.TRIANGLES,s,e-s);TRI+=(e-s)/3}};for(const c of CH)if(ok(c)){if(c.s===e)e+=c.n;else{go();s=c.s;e=c.s+c.n}}go()}
-function inView(x,y,z,rad){const v=[x-cam.p[0],y-cam.p[1],z-cam.p[2]],d=v[0]*cam.f[0]+v[1]*cam.f[1]+v[2]*cam.f[2],q=Math.sqrt(Math.max(0,v[0]*v[0]+v[1]*v[1]+v[2]*v[2]-d*d)),h=Math.atan(Math.tan(cam.fov/2)*Math.hypot(1,VW/VH));return q*Math.cos(h)-d*Math.sin(h)<rad}
+let TRI=0;const RUN=400;
+function drawWorld(ok,P){gl.bindVertexArray(bWorld.va);let s=-1,e=-1;const go=()=>{if(e>s){gl.drawArrays(gl.TRIANGLES,s,e-s);TRI+=(e-s)/3}};for(const C of CH)if(ok(C))for(const c of C.R)if(boxIn(P,c)){if(c.s===e)e+=c.n;else{go();s=c.s;e=c.s+c.n}}go()}
+let ivK=[0,0,0],ivC=1,ivS=0;
+function inView(x,y,z,rad){if(ivK[0]!==cam.fov||ivK[1]!==VW||ivK[2]!==VH){ivK=[cam.fov,VW,VH];const h=Math.atan(Math.tan(cam.fov/2)*Math.hypot(1,VW/VH));ivC=Math.cos(h);ivS=Math.sin(h)}const p=cam.p,f=cam.f,a=x-p[0],b=y-p[1],c=z-p[2],d=a*f[0]+b*f[1]+c*f[2],q=Math.sqrt(Math.max(0,a*a+b*b+c*c-d*d));return q*ivC-d*ivS<rad}
+/* Left, right, bottom and top edges of a picture (camera or shadow). Anything fully past one edge can't land a pixel, so it isn't sent. */
+function edges(M){const P=[];for(const r of[0,1])for(const s of[1,-1]){const a=M[3]+s*M[r],b=M[7]+s*M[4+r],c=M[11]+s*M[8+r],d=M[15]+s*M[12+r],l=Math.hypot(a,b,c);P.push([a/l,b/l,c/l,d/l])}return P}
+const boxIn=(P,c)=>{for(const p of P)if(p[0]*(p[0]>0?c.X1:c.X0)+p[1]*(p[1]>0?c.Y1:c.Y0)+p[2]*(p[2]>0?c.Z1:c.Z0)+p[3]<-.1)return false;return true},ballIn=(P,x,y,z,r)=>{for(const p of P)if(p[0]*x+p[1]*y+p[2]*z+p[3]<-r)return false;return true};
 const plain=a=>{const va=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);for(const i of[0,1]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}return{va,n:a.length/6}};
 // collect what was stamped into one upload; draw it as often as needed
 function flush(ib){let n=0;const L=[];for(const k in MODELS){const m=MODELS[k];if(m.n){L.push([m,n,m.n]);n+=m.n}}if(ib.a.length<n*16)ib.a=new Float32Array(n*24);for(const[m,s,c]of L){ib.a.set(m.a.subarray(0,c*16),s*16);m.n=0}gl.bindBuffer(gl.ARRAY_BUFFER,ib.b);if(ib.size<n*64){ib.size=n*96;gl.bufferData(gl.ARRAY_BUFFER,ib.size,gl.DYNAMIC_DRAW)}if(n)gl.bufferSubData(gl.ARRAY_BUFFER,0,ib.a.subarray(0,n*16));return L}
@@ -1348,7 +1370,7 @@ function initGL(){const xf=gl.getExtension('EXT_color_buffer_float'),xh=gl.getEx
   bWorld=chunkWorld();bGlass=plain(GLASS);{const a=[],n=40,R=3400;for(let j=-n;j<n;j++)for(let i=-n;i<n;i++){const g=v=>Math.sign(v)*(Math.abs(v)/n)**2*R,q=(u,w)=>[g(u),-.05,g(w),0,1,0];for(const p of[q(i,j),q(i+1,j),q(i,j+1),q(i+1,j),q(i+1,j+1),q(i,j+1)])a.push(...p)}bSea=plain(a)}
   {const a=[];for(let i=0;i<96;i++){const u=i/96*6.28319,v=(i+1)/96*6.28319,A=[Math.cos(u),0,Math.sin(u)],B=[Math.cos(v),0,Math.sin(v)];for(const p of[A,B,[A[0],1,A[2]],B,[A[0],1,A[2]],[B[0],1,B[2]]])a.push(...p,0,1,0)}bWall=plain(a)}
   // all models in one buffer
-  let n=0;for(const k in MODELS){MODELS[k].s=n;n+=MODELS[k].c}const f32=new Float32Array(n*11),u8=new Uint8Array(f32.buffer);let i=0;for(const k in MODELS){for(const v of MODELS[k].g.v){f32.set(v.slice(0,6),i*11);for(let q=0;q<3;q++)u8[i*44+24+q]=clamp(v[6+q],0,1)*255;u8[i*44+27]=v[9];f32.set(v.slice(10,14),i*11+7);i++}MODELS[k].g=null}
+  let n=0;for(const k in MODELS){MODELS[k].s=n;n+=MODELS[k].c}const f32=new Float32Array(n*11),u8=new Uint8Array(f32.buffer);let i=0;for(const k in MODELS){for(const v of MODELS[k].g.v){f32.set(v.slice(0,6),i*11);for(let q=0;q<3;q++)u8[i*44+24+q]=clamp(v[6+q],0,1)*255;u8[i*44+27]=v[9];f32.set(v.slice(10,14),i*11+7);i++}{const V=MODELS[k].g.v;let a=1e9,b=-1e9,R=0;for(const v of V){a=Math.min(a,v[1]);b=Math.max(b,v[1])}const cy=(a+b)/2;for(const v of V)R=Math.max(R,Math.hypot(v[0],v[1]-cy,v[2]));MODELS[k].cy=cy;MODELS[k].R=R}MODELS[k].g=null}
   VM=gl.createVertexArray();const mb=gl.createBuffer();gl.bindVertexArray(VM);gl.bindBuffer(gl.ARRAY_BUFFER,mb);gl.bufferData(gl.ARRAY_BUFFER,f32,gl.STATIC_DRAW);for(const[l,s,t,nr,o]of[[0,3,gl.FLOAT,false,0],[1,3,gl.FLOAT,false,12],[2,4,gl.UNSIGNED_BYTE,true,24],[3,4,gl.FLOAT,false,28]]){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,t,nr,44,o)}for(let k=4;k<8;k++){gl.enableVertexAttribArray(k);gl.vertexAttribDivisor(k,1)}
   const ib=()=>({b:gl.createBuffer(),a:new Float32Array(16),size:0});IBD=ib();IBT=ib();IBG=ib();IBP=ib();VAP=gl.createVertexArray();gl.bindVertexArray(VAP);gl.bindBuffer(gl.ARRAY_BUFFER,IBP.b);IBP.size=4096*48;gl.bufferData(gl.ARRAY_BUFFER,IBP.size,gl.DYNAMIC_DRAW);IBP.a=new Float32Array(4096*12);for(let k=0;k<3;k++){gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,4,gl.FLOAT,false,48,k*16);gl.vertexAttribDivisor(k,1)}
   gl.depthFunc(gl.LEQUAL)}
@@ -1368,14 +1390,14 @@ function grass(){const R=GFX>2?34:GFX>1?22:0;if(!R){gList=[];return}const q=[Mat
   for(let i=Math.floor((q[0]-R)/s);i*s<q[0]+R;i++)for(let j=Math.floor((q[1]-R)/s);j*s<q[1]+R;j++){const a=grain(i,j),b=grain(j+.5,i),x=(i+a)*s,z=(j+b)*s,d=Math.hypot(x-q[0],z-q[1]);if(d>R)continue;const k=grain(i*.7,j*1.3);if(!isLawn(x,z))continue;const h=ground(x,z);if(Math.abs(h-y0)>25)continue;const wild=biome(x,z)==='woods'?1.35:.82,w=(.75+k*.6)*wild*smooth(R,R*.62,d)*(.35+.65*smooth(1.5,2.6,h));if(w<.1)continue;const c=tint(x,z,h),e=.80+.22*k,A=k*6.283,C=Math.cos(A)*(.9+w*.35),S=Math.sin(A)*(.9+w*.35);stamp('tuft',[x,h-.02,z],[C,0,-S],[0,w,0],[S,0,C],[c[0]*e*(.80+.24*b),c[1]*e*.93,c[2]*e*.74],-1)}
   gList=flush(IBG)}
 // which trees to draw, and how detailed
-function trees(cx,cz,max,see,det){for(const q of TREES){const dx=q.x-cx,dz=q.z-cz,d=Math.sqrt(dx*dx+dz*dz);if(d>max||(see&&!inView(q.x,q.y+4*q.s,q.z,7*q.s)))continue;const n=q.k==='maple'?d<det?'maple'+q.v:d<det*4?'mapleF'+q.v:'mapleB':q.k==='pine'?d<det?'pine'+q.v%2:d<det*4?'pineF0':'pineB':q.k==='bush'?(d<max*.4||!see?'bush':null):d<(q.k==='boat'?max:q.k==='sedan'||q.k==='light'?max*.7:max*.34)?q.k:null;if(!n)continue;stamp(n,[q.x,q.y,q.z],[q.C*q.s,0,-q.S*q.s],[0,q.h,0],[q.S*q.s,0,q.C*q.s],q.c,q.k==='maple'||q.k==='pine'||q.k==='bush'?-1:0)}}
+function trees(cx,cz,max,see,det,P){for(const q of TREES){const dx=q.x-cx,dz=q.z-cz,d=Math.sqrt(dx*dx+dz*dz);if(d>max||(see&&!inView(q.x,q.y+4*q.s,q.z,7*q.s)))continue;const n=q.k==='maple'?d<det?'maple'+q.v:d<det*4?'mapleF'+q.v:'mapleB':q.k==='pine'?d<det?'pine'+q.v%2:d<det*4?'pineF0':'pineB':q.k==='bush'?(d<max*.4||!see?'bush':null):d<(q.k==='boat'?max:q.k==='sedan'||q.k==='light'?max*.7:max*.34)?q.k:null;if(!n)continue;{const m=MODELS[n],w=Math.max(q.s,q.h);if(!ballIn(P,q.x,q.y+m.cy*q.h,q.z,m.R*w+.5+.4*w))continue}stamp(n,[q.x,q.y,q.z],[q.C*q.s,0,-q.S*q.s],[0,q.h,0],[q.S*q.s,0,q.C*q.s],q.c,q.k==='maple'||q.k==='pine'||q.k==='bush'?-1:0)}}
 function weather(t){if(still||here==='meadow'||cam.p[1]>ground(cam.p[0],cam.p[2])+45)return;const wrap=(v,m)=>((v%m)+m)%m-m/2;for(let i=0;i<40;i++){const a=grain(i,1.7),b=grain(i,9.1),c=grain(i,4.3),x=cam.p[0]+wrap(a*30+t*.9*(.7+c*.6)-cam.p[0],30),y=cam.p[1]+wrap(b*18-t*1.1*(.75+c*.5)-cam.p[1],18),z=cam.p[2]+wrap(c*30+Math.sin(t*1.3+i)*1.2-cam.p[2],30);dyn.part([x,y,z],i+t*2,[0,0,0],i+t*3,[0,0,0],[.07,.006,.055],[[.62,.30,.10],[.55,.2,.1],[.66,.45,.14]][i%3])}}
 function draw(t,hideMe){DT=clamp(t-lastT,0,.1);lastT=t;if(cv.width!==TW||cv.height!==TH||TG!==GFX)targets();PARTS.length=LIGHTS.length=0;TRI=0;
   const fc=view==='reel'?HL.focus:G&&view==='over'?poseSpot:G&&view!=='menu'?watch():{x:0,y:8,z:0},me=G&&G.men[0];
   here=biome(cam.p[0],cam.p[2])==='woods'?'woods':'meadow';
   if(G&&view==='over')G.teams[showTeam].forEach((c,i)=>poseMesh({...c,...poseSpot.at[i]},i,t,showTeam>0||G.place===1||(G.tour&&G.tour.game>=GAMES&&ranking(G.tour)[0].i===0)));
   else if(G){for(const c of G.men)if(c.hp>0&&!c.plane&&!(hideMe&&!c.i)&&Math.hypot(c.x-cam.p[0],c.z-cam.p[2])<340&&(inView(c.x,c.y+1,c.z,7)||Math.hypot(c.x-cam.p[0],c.z-cam.p[2])<25)){manMesh(c,t);const g=c.team&&c.foe&&!c.foe.team&&GUNS[c.guns[c.cur].k].scope&&c.cool<.7&&!c.down,d=g&&Math.hypot(c.x-cam.p[0],c.z-cam.p[2]);if(g&&d>35){const e=eye(c),k=(.4+d*.02)*(.72+.28*Math.sin(t*15+c.i))*(cam.fov<.5?.45:1);puff(e[0]+Math.sin(c.yaw)*.9,e[1]+.1,e[2]+Math.cos(c.yaw)*.9,k*1.7,3,[1,.98,.92],1)}}
-    for(const l of G.loot)if(Math.hypot(l.x-cam.p[0],l.z-cam.p[2])<110&&inView(l.x,l.y+1,l.z,2))lootMesh(l,t);
+    for(const l of lootIn(cam.p[0],cam.p[2],111))if(Math.hypot(l.x-cam.p[0],l.z-cam.p[2])<110&&inView(l.x,l.y+1,l.z,2))lootMesh(l,t);
     for(const s of G.shots){const l=Math.max(.1,s.m-1.4),y=Math.atan2(s.v[0],s.v[2]),p=Math.asin(clamp(s.v[1],-1,1)),f=s.big?s.t/.4:Math.min(1,s.t*12),w=s.big?.03*f+.004:.011;dyn.part([s.o[0]+s.v[0]*1.4,s.o[1]-.12+s.v[1]*1.4,s.o[2]+s.v[2]*1.4],y,[0,0,0],-p,[0,0,l/2],[w,w,l],s.big?[.8*f,.76*f,.66*f]:[.95,.68,.34],true);const e=[s.o[0]+s.v[0]*s.m,s.o[1]+s.v[1]*s.m,s.o[2]+s.v[2]*s.m],q=s.hit?[.42,.30,.26]:[.55,.51,.45];puff(e[0]-s.v[0]*.1,e[1]+.05,e[2]-s.v[2]*.1,s.hit?.22:.34,0,q,.7,s.m*9,s.m%7);if(!s.hit)puff(...e,.13,2,[1,.75,.4],.8)}}
   if(G&&view!=='menu'&&view!=='over'){if(G.plane)planeMesh(G.plane,t);for(const C of G.cars)if(Math.hypot(C.x-cam.p[0],C.z-cam.p[2])<460&&inView(C.x,C.y+1,C.z,8))carMesh(C,t);fallen(t);
     for(const n of G.nades){nadeMesh([n.x,n.y,n.z],n.age*9,1.15,n.smoke);if(!n.smoke&&n.age%.3<.12)puff(n.x,n.y+.12,n.z,.3,2,[1,.15,.08],1)}
@@ -1389,17 +1411,17 @@ function draw(t,hideMe){DT=clamp(t-lastT,0,.1);lastT=t;if(cv.width!==TW||cv.heig
   const as=VW/VH,high=cam.p[1]-ground(cam.p[0],cam.p[2]),up=high>60,nf=[up?2.5:.12,3600],T=Math.tan(cam.fov/2),VP=mul(persp(cam.fov,as,nf[0],nf[1]),look(cam.p,cam.f,[0,1,0]));
   const casc=(r,c,res)=>{const q=r*2/res*4,rt=nrm(crs(SUN.map(v=>-v),[0,1,0])),u=crs(rt,SUN.map(v=>-v));const a=Math.round(dot3(c,rt)/q)*q,b=Math.round(dot3(c,u)/q)*q,d=dot3(c,SUN);const p=[0,1,2].map(i=>rt[i]*a+u[i]*b+SUN[i]*(d+420));return mul(ortho(r,1,1000),look(p,SUN.map(v=>-v),[0,1,0]))};
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.6,2.5);
-  const shade_=(fb,M,c,r,tr)=>{into(fb);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(PR.shw);gl.uniformMatrix4fv(PR.shw.u.VP,false,M);drawWorld(q=>(q.L===0||r<40)&&Math.hypot(q.x-c[0],q.z-c[2])<r*1.5+72);gl.useProgram(PR.shm);gl.uniformMatrix4fv(PR.shm.u.VP,false,M);gl.uniform1f(PR.shm.u.time,still?0:t);if(tr){trees(c[0],c[2],r*1.45+12,false,r<40?26:0);const L=flush(IBT);drawList(IBT,L)}drawList(IBD,LD,n=>n==='cube')};
+  const shade_=(fb,M,c,r,tr)=>{into(fb);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(PR.shw);gl.uniformMatrix4fv(PR.shw.u.VP,false,M);const P=edges(M);drawWorld(q=>(q.L===0||r<40)&&Math.hypot(q.x-c[0],q.z-c[2])<r*1.5+72,P);gl.useProgram(PR.shm);gl.uniformMatrix4fv(PR.shm.u.VP,false,M);gl.uniform1f(PR.shm.u.time,still?0:t);if(tr){trees(c[0],c[2],r*1.45+12,false,r<40?26:0,P);const L=flush(IBT);drawList(IBT,L)}drawList(IBD,LD,n=>n==='cube')};
   {const f=up||view==='menu'||!G?[cam.p[0]+cam.f[0]*20,ground(cam.p[0],cam.p[2]),cam.p[2]+cam.f[2]*20]:[fc.x+cam.f[0]*15,fc.y,fc.z+cam.f[2]*15];M0=casc(26,f,2048);if(!up)shade_(FS0,M0,f,26,true);else{into(FS0);gl.clear(gl.DEPTH_BUFFER_BIT)}
     const R1=up?420:165,g=[cam.p[0]+cam.f[0]*R1*.62,up?8:fc.y,cam.p[2]+cam.f[2]*R1*.62];if(!(s1f++%(GFX>2?3:6))||!M1||Math.hypot(g[0]-(casc.g||[1e9])[0],g[2]-(casc.g||[0,0,1e9])[2])>25){casc.g=g}if((s1f-1)%(GFX>2?3:6)===0||casc.l!==casc.g){casc.l=casc.g;M1=casc(R1,g,2048);shade_(FS1,M1,g,R1,true)}}
   gl.disable(gl.POLYGON_OFFSET_FILL);
-  if(!up&&Math.hypot(cam.p[0]-zc[0],cam.p[2]-zc[1])>14){zc=[Math.round(cam.p[0]),Math.round(cam.p[2])];MZ=mul(ortho(90,1,400),look([zc[0],300,zc[1]],[0,-1,0],[0,0,1]));into(FZ);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(PR.shw);gl.uniformMatrix4fv(PR.shw.u.VP,false,MZ);drawWorld(q=>q.L===0&&Math.hypot(q.x-zc[0],q.z-zc[1])<200)}if(!MZ)MZ=M0;
+  if(!up&&Math.hypot(cam.p[0]-zc[0],cam.p[2]-zc[1])>14){zc=[Math.round(cam.p[0]),Math.round(cam.p[2])];MZ=mul(ortho(90,1,400),look([zc[0],300,zc[1]],[0,-1,0],[0,0,1]));into(FZ);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(PR.shw);gl.uniformMatrix4fv(PR.shw.u.VP,false,MZ);const P=edges(MZ);drawWorld(q=>q.L===0&&Math.hypot(q.x-zc[0],q.z-zc[1])<200,P)}if(!MZ)MZ=M0;
   /* the world */
   const fogD=(view==='menu'||up?1800:500)*(.55+.45*FAR),com=(p,s={})=>{gl.useProgram(p);const u=p.u;gl.uniformMatrix4fv(u.VP,false,VP);if(u.M0)gl.uniformMatrix4fv(u.M0,false,M0);if(u.M1)gl.uniformMatrix4fv(u.M1,false,M1);if(u.MZ)gl.uniformMatrix4fv(u.MZ,false,MZ);if(u.E)gl.uniform3fv(u.E,cam.p);if(u.L)gl.uniform3fv(u.L,SUN);if(u.fogD)gl.uniform1f(u.fogD,fogD);if(u.time)gl.uniform1f(u.time,still?0:t);if(u.vis)gl.uniform1f(u.vis,up?0:1);if(u.zr)gl.uniform4f(u.zr,zc[0],zc[1],up?0:90,0);if(u.nf)gl.uniform2fv(u.nf,nf);
     if(u.lp){const a=new Float32Array(16),b=new Float32Array(12);LIGHTS.slice(0,4).forEach((l,i)=>{a.set(l.slice(0,4),i*4);b.set(l[4],i*3)});gl.uniform4fv(u.lp,a);gl.uniform3fv(u.lc,b)}return u};
-  grass();trees(cam.p[0],cam.p[2],(up||view==='menu'?1500:760)*FAR,true,(GFX>2?38:24)*(cam.fov<.5?3:1));const LT=flush(IBT);
+  const PV=edges(VP);grass();trees(cam.p[0],cam.p[2],(up||view==='menu'?1500:760)*FAR,true,(GFX>2?38:24)*(cam.fov<.5?3:1),PV);const LT=flush(IBT);
   const X=nrm(crs(cam.f,[0,1,0])),Y=crs(X,cam.f),main=F.m||F.a;into(main);gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.depthRange(0,1);com(PR.world);drawWorld(c=>{const d=Math.hypot(c.x-cam.p[0],c.z-cam.p[2]);return d<FAR*(c.L===2?(up?0:cam.fov<.5?330:150):up||view==='menu'?1700:760)&&inView(c.x,c.y,c.z,92)});
+  gl.depthRange(0,1);com(PR.world);drawWorld(c=>{const d=Math.hypot(c.x-cam.p[0],c.z-cam.p[2]);return d<FAR*(c.L===2?(up?0:cam.fov<.5?330:150):up||view==='menu'?1700:760)&&inView(c.x,c.y,c.z,92)},PV);
   com(PR.model);drawList(IBD,LD);if(!up)drawList(IBG,gList);if(F.m)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);drawList(IBT,LT);if(F.m)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   if(LV.length){gl.depthRange(0,.012);drawList(IBV,LV);gl.depthRange(0,1)}
   {const p=PR.dome;gl.useProgram(p);gl.depthMask(false);gl.depthRange(1,1);gl.uniform3fv(p.u.f,cam.f);gl.uniform3fv(p.u.X,X.map(v=>v*T*as));gl.uniform3fv(p.u.Y,Y.map(v=>v*T));gl.uniform3fv(p.u.L,SUN);quadDraw();gl.depthRange(0,1);gl.depthMask(true)}
@@ -1570,7 +1592,7 @@ const slots=m=>[...m.guns.map((_,i)=>i),...(m.nades>0?['nade']:[]),...(m.smokes>
 const nearCar=()=>{const m=G.men[0];if(m.car||m.down||m.drop||m.hp<=0)return null;let b=null,d=3.7;for(const C of G.cars){const q=Math.hypot(C.x-m.x,C.z-m.z);if(q<d&&!C.dead&&Math.abs(C.y-m.y)<2.2&&C.seats.some(k=>!k)&&!C.seats.some(k=>k&&k.team)){d=q;b=C}}return b};
 // E does the obvious thing: get out, swap for the gun at your feet, or get in
 const useKey=()=>{const m=G.men[0];if(m.drop||m.down)return;if(m.car){leaveCar(m);return}const n=nearGun(),C=nearCar();if(n&&(!C||(m.guns.length>1&&Math.hypot(n.x-m.x,n.z-m.z)<1.5)))take(m,n);else if(C){mouse.r=false;m.hold=null;enterCar(m,C);m.pitch=-.12}};
-const nearGun=()=>{const m=G.men[0];let b=null,d=2.4;for(const l of G.loot)if(GUNS[l.k]){const q=Math.hypot(l.x-m.x,l.z-m.z);if(q<d&&Math.abs(l.y-m.y)<1.6){d=q;b=l}}return b};
+const nearGun=()=>{const m=G.men[0];let b=null,d=2.4;for(const l of lootIn(m.x,m.z,2.5))if(GUNS[l.k]){const q=Math.hypot(l.x-m.x,l.z-m.z);if(q<d&&Math.abs(l.y-m.y)<1.6){d=q;b=l}}return b};
 const heal=()=>{const m=G.men[0];if(!m.down&&m.kits>0&&m.hp<100&&m.heal<=0&&!m.drop){m.heal=2.2;m.load=0}};
 /* Stance: 0 up, 1 crouched, 2 lying down. Getting down flat or back up takes a moment before you can shoot. */
 function setPos(m,p){if(p===m.pos||m.hp<=0||(p&&(m.down||m.car||m.drop||m.plane||m.swim||(p===2&&m.air))))return;if(p===2||m.pos===2){m.cool=Math.max(m.cool,.45);bang(.05,300,.12)}m.pos=p;m.boost=1;m.noRun=!!p}
@@ -1591,7 +1613,7 @@ function playerStep(dt){const m=G.men[0];if(m.hp<=0||view!=='play'||G.over){m.mv
   if(recoil>.0002){const k=recoil*Math.min(1,dt*18);m.pitch=Math.min(1.25,m.pitch+k);recoil-=k}
   const g=m.guns[m.cur],w=GUNS[g.k];if(m.down||busy||(m.car&&m.seat===0))return;if(m.hold){if(clicked()&&!mouse.held&&!m.drop){mouse.held=true;mouse.q=0;toss()}}else if(clicked()&&(w.auto||!mouse.held)&&m.cool<=0){m.sprint=false;shoot(m,w);mouse.held=true;mouse.q=0}
   if(!m.hold&&g.mag===0&&m.cool<=0&&m.load<=0)reload(m);
-  for(const l of[...G.loot]){const d=Math.hypot(l.x-m.x,l.z-m.z);if(d<1.5&&Math.abs(l.y-m.y)<1.6&&!m.drop&&!m.car){if(!GUNS[l.k])(l.k==='vest'?m.ar<100:l.k!=='ammo'||!bare(m))&&take(m,l);else if(!l.wait&&(m.guns.length<2||m.guns.some(q=>q.k==='pistol'||q.k===l.k)))take(m,l)}}}
+  for(const l of lootIn(m.x,m.z,1.6)){const d=Math.hypot(l.x-m.x,l.z-m.z);if(d<1.5&&Math.abs(l.y-m.y)<1.6&&!m.drop&&!m.car){if(!GUNS[l.k])(l.k==='vest'?m.ar<100:l.k!=='ammo'||!bare(m))&&take(m,l);else if(!l.wait&&(m.guns.length<2||m.guns.some(q=>q.k==='pistol'||q.k===l.k)))take(m,l)}}}
 function shoot(m,w){const d=dirOf(m.yaw,m.pitch),o=[0,1,2].map(i=>cam.p[i]+d[i]*(cam.d+.3));let t=ray(o,d,250);for(const C of G.cars)if(C!==m.car){const q=carRay(C,o,d,t);if(q>=0)t=q}for(const c of G.men)if(c.team&&c.hp>0&&!c.plane){const h=hitMan(c,o,d,t);if(h)t=h.t}
   const e=eye(m);let a=[0,1,2].map(i=>o[i]+d[i]*t-e[i]);
   if(touchOn){let best=.07;for(const c of G.men)if(c.team&&c.hp>0&&!c.drop){const v=[c.x-e[0],mid(c)-e[1],c.z-e[2]],L=Math.hypot(...v),an=Math.acos(clamp((v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/L,-1,1));if(an<best&&L<90&&sees(m,c,90)){best=an;a=v}}}
